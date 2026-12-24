@@ -161,6 +161,6 @@ MIT, see [LICENSE](LICENSE). Third-party parts keep their own:
 
 - `emoji/table_gen.go`: from the Mattermost web client, Apache-2.0
   ([licence](emoji/LICENSE)), who generate it from emoji-datasource, MIT
-  ([licence](emoji/LICENSE-emoji-datasource))
+  ([licence](emoji/LICENSE.emoji-datasource))
 - `web/third_party/prosemirror`: ProseMirror and what it stands on, MIT
 - `web/js/icons.js`: Lucide, ISC ([licence](web/third_party/lucide/LICENSE))

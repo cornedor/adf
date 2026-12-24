@@ -66,8 +66,8 @@
       same([opened, keys], [['https://example.com/a'], ['AB-1', 'AB-2']], 'opened, keys');
     },
     async 'editing, a click opens nothing'() {
-      show([p(link('https://example.com/a'))]); press($('p a'));
-      same(opened, [], 'opened');
+      show([p(link('https://example.com/a'), card(site + '/browse/AB-1'))]); press($('p a'));
+      same([opened, box.querySelectorAll('a[target=_blank]').length], [[], 0], 'opened, links that open themselves');
     },
     async 'media is asked for by an id only'() {
       const asked = [], media = id => ({ type: 'mediaSingle', attrs: { layout: 'center' }, content: [{ type: 'media', attrs: { type: 'file', id, collection: '' } }] });

@@ -663,7 +663,7 @@ function dateView(ctx) {
 function cardView(ctx) {
   return (node, view) => {
     const url = node.attrs.url || '', key = ctx.site && jiraKey(url, ctx.site), text = [icon('link'), ' ', url.replace(/^https?:\/\//, '')];
-    const card = key ? h('span.rte-icard', issuePill(key, ctx.onKey, url))
+    const card = key && (ctx.onKey || !view.editable) ? h('span.rte-icard', issuePill(key, ctx.onKey, url))
       : !view.editable && safeHref(url) ? h('a.rte-icard.rte-link', { href: url, title: url, rel: 'noopener noreferrer' }, text) : h('span.rte-icard.rte-link', { title: url }, text);
     const dom = node.isBlock ? h('div.rte-card', card) : card;
     return { dom, ignoreMutation: () => true };

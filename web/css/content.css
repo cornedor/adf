@@ -51,7 +51,7 @@ a.issue-ref { font-family: var(--font-mono); font-size: .95em; }
 
 /* A link to an issue on this site (js/issuepill.js): [status] KEY summary (avatar) */
 a.issue-pill { display: inline-flex; align-items: center; gap: .357rem; max-width: 100%; vertical-align: bottom; padding: 0 .286rem; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--bg-2); color: var(--fg); line-height: 1.5; white-space: nowrap; }
+  background: var(--bg-2); color: var(--fg); line-height: 1.5; white-space: nowrap; text-decoration: none; }
 a.issue-pill:hover { text-decoration: none; border-color: var(--accent); }
 .issue-pill .pill { flex: none; font-size: .7em; line-height: 1.5; padding: 0 .357rem; }
 .issue-pill .ip-key { flex: none; font-family: var(--font-mono); font-size: .9em; color: var(--accent); }
