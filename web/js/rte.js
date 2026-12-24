@@ -28,7 +28,7 @@ import { gapCursor } from '../third_party/prosemirror/prosemirror-gapcursor.js';
 import { tableEditing, columnResizing, goToNextCell, addRowAfter, addRowBefore, addColumnAfter, addColumnBefore, deleteRow, deleteColumn, deleteTable,
   mergeCells, splitCell, toggleHeaderRow, toggleHeaderColumn, setCellAttr, isInTable, CellSelection } from '../third_party/prosemirror/prosemirror-tables.js';
 import { Fragment, Slice } from '../third_party/prosemirror/prosemirror-model.js';
-import { safeHref, schema, fromADF, toADF, isEmpty, localId, keptLabel, fits, isInline, panelClass } from './adf.js';
+import { safeHref, schema, fromADF, toADF, isEmpty, localId, keptLabel, fits, isInline, panelClass, tooWide } from './adf.js';
 import { h, clear, debounce } from './dom.js';
 import { icon } from './icons.js';
 import { host, T } from './host.js';
@@ -689,7 +689,8 @@ function rawView(raw, viewer) {
     flush();
     return out;
   };
-  const span = v => (Number.isInteger(v) && v > 1 && v <= 1000 ? v : null);
+  let flat = false; // in a table too wide to draw its merged cells
+  const span = v => (!flat && Number.isInteger(+v) && +v > 1 && +v <= 1000 ? +v : null);
   function draw(n) {
     const a = n.attrs && typeof n.attrs === 'object' ? n.attrs : {}, content = Array.isArray(n.content) ? n.content : [];
     if (!content.length) return h('div.rte-kept', icon('lock'), ' ', keptLabel(n));
@@ -699,13 +700,18 @@ function rawView(raw, viewer) {
       case 'listItem': return h('li', kids(content));
       case 'taskList': return h('ul.tasks', kids(content));
       case 'taskItem': case 'blockTaskItem': return h('li.task' + (a.state === 'DONE' ? '.done' : ''), h('input', { type: 'checkbox', checked: a.state === 'DONE', disabled: true }), h('div.task-body', kids(content)));
-      case 'table': return h('div.md-table', h('table', h('tbody', kids(content))));
+      case 'table': {
+        const was = flat; flat = was || tooWide(n);
+        const el = h('div.md-table', h('table', h('tbody', kids(content))));
+        flat = was;
+        return el;
+      }
       case 'tableRow': return h('tr', kids(content));
       case 'tableHeader': case 'tableCell': return h(n.type === 'tableCell' ? 'td' : 'th', { colspan: span(a.colspan), rowspan: span(a.rowspan) }, kids(content));
       case 'blockquote': return h('blockquote', kids(content));
       case 'panel': return h('div', { class: panelClass(a.panelType) }, kids(content));
-      case 'expand': case 'nestedExpand': return h('details.md-expand', { open: true }, h('summary', String(a.title || '')), kids(content));
-      default: return h('div', a.extensionKey ? h('div.rte-kept', icon('lock'), ' ', String(a.extensionTitle || a.extensionKey)) : null, kids(content));
+      case 'expand': case 'nestedExpand': return h('details.md-expand', { open: true }, h('summary', typeof a.title === 'string' ? a.title : ''), kids(content));
+      default: return h('div', a.extensionKey ? h('div.rte-kept', icon('lock'), ' ', keptLabel({ attrs: a, type: n.type })) : null, kids(content));
     }
   }
   return draw(raw);

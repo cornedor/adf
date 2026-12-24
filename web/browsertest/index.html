@@ -91,6 +91,21 @@
       press($('.rte-raw a')); same(opened, ['https://example.com/a'], 'opened');
       show([list]); same([!!$('.rte-kept'), $('.rte-raw')], [true, null], 'editing, kept whole');
     },
+    async 'values that are no text spoil nothing'() {
+      const inl = [['status', 'text'], ['mention', 'text'], ['inlineCard', 'url'], ['emoji', 'text'], ['emoji', 'shortName'], ['date', 'timestamp']];
+      for (const bad of [5, true, {}, ['a']]) for (const readOnly of [true, false]) {
+        show([p(text('before'), ...inl.map(([type, k]) => ({ type, attrs: { [k]: bad } }))), { type: 'extension', attrs: { extensionTitle: { toString: 1, valueOf: 1 } } },
+          { type: 'codeBlock', attrs: { language: bad }, content: [text('code')] }, { type: 'expand', attrs: { title: bad }, content: [p(text('after'))] }], { readOnly });
+        same([r.el.textContent.includes('before'), r.el.textContent.includes('after')], [true, true], JSON.stringify(bad));
+      }
+    },
+    async 'a table of wide cells is drawn in time'() {
+      const cell = colspan => ({ type: 'tableCell', attrs: { colspan }, content: [p(text('c'))] }), rows = [{ type: 'tableRow', content: Array.from({ length: 300 }, () => cell(1000)) }, ...Array.from({ length: 300 }, () => ({ type: 'tableRow', content: [cell(1)] }))];
+      for (const readOnly of [true, false]) {
+        const t = performance.now(); show([{ type: 'table', content: rows }], { readOnly }); box.getBoundingClientRect();
+        same(performance.now() - t < 5000, true, 'under 5 s, readOnly ' + readOnly);
+      }
+    },
     async 'reading, a code block can be copied'() {
       const copied = [], code = { type: 'codeBlock', attrs: { language: 'go' }, content: [text('a := 1')] };
       show([code], { readOnly: true, onCopy: t => copied.push(t) }); press($('.rte-code-copy button'));

@@ -331,17 +331,22 @@ func codeCell(n Node) string {
 			lines = append(lines, "")
 			continue
 		}
-		fence := "`"
-		for strings.Contains(l, fence) {
-			fence += "`"
-		}
-		pad := ""
-		if strings.HasPrefix(l, "`") || strings.HasSuffix(l, "`") {
-			pad = " "
-		}
-		lines = append(lines, fence+pad+l+pad+fence)
+		lines = append(lines, codeSpan(l))
 	}
 	return strings.Join(lines, "<br>")
+}
+
+// codeSpan is one line as inline code, whatever backticks are in it.
+func codeSpan(l string) string {
+	fence := "`"
+	for strings.Contains(l, fence) {
+		fence += "`"
+	}
+	pad := ""
+	if strings.HasPrefix(l, "`") || strings.HasSuffix(l, "`") {
+		pad = " "
+	}
+	return fence + pad + l + pad + fence
 }
 
 // flatText flattens blocks onto one line.

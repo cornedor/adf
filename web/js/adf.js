@@ -155,7 +155,7 @@ export const panelClass = type => 'md-panel p-' + (typeof type === 'string' && w
 // A kept node's label: its kind, a macro's name, the text in it.
 export function keptLabel(raw) {
   if (!raw || typeof raw !== 'object') return '?';
-  const name = raw.attrs && (raw.attrs.extensionTitle || raw.attrs.extensionKey);
+  const name = raw.attrs && [raw.attrs.extensionTitle, raw.attrs.extensionKey].find(v => v && typeof v === 'string');
   const text = textOf(raw).trim();
   return (name ? name : raw.type || 'node') + (text ? ': ' + (text.length > 60 ? text.slice(0, 60) + '…' : text) : '');
 }
@@ -191,22 +191,41 @@ const known = new Set(Object.keys(nodes).filter(n => !/^(text|unknownBlock|unkno
 
 // What a document may have drawn of an attribute. Some name an element or a class, or size the table, so
 // those are checked for what they are; the rest are plain values.
-const span = v => Number.isInteger(v) && v > 0 && v <= 1000, word = v => v == null || /^[a-z]+$/i.test(v);
+const MAX_SPAN = 1000, span = v => Number.isInteger(v) && v > 0 && v <= MAX_SPAN, word = v => v == null || /^[a-z]+$/i.test(v);
 const CHECK = {
   'heading.level': v => [1, 2, 3, 4, 5, 6].includes(v), colspan: v => v == null || span(v), rowspan: v => v == null || span(v),
   colwidth: v => v == null || (Array.isArray(v) && v.every(w => w == null || typeof w === 'number')),
   'panel.panelType': word, 'status.color': word, data: () => true, datasource: () => true,
 };
+for (const k of ['text', 'url', 'href', 'shortName', 'title', 'alt', 'language', 'color']) CHECK[k] = v => v == null || typeof v === 'string';
 const drawable = (type, k, v) => (CHECK[type.name + '.' + k] || CHECK[k] || (x => x == null || typeof x !== 'object'))(v);
 // attrsIn: what can't be drawn rides along in extra, its default drawn instead.
 function attrsIn(type, json) {
   const given = json.attrs && typeof json.attrs === 'object' ? json.attrs : {};
   const out = {}, extra = {};
-  for (const [k, v] of Object.entries(given)) {
+  for (let [k, v] of Object.entries(given)) {
+    if (/^(col|row)span$/.test(k) && typeof v === 'string' && /^\d+$/.test(v)) v = +v;
     (k in type.attrs && k !== 'extra' && k !== 'raw' && drawable(type, k, v) ? out : extra)[k] = v;
   }
   if (Object.keys(extra).length) out.extra = extra;
   return out;
+}
+
+// tooWide: whether a table has more columns than can be drawn, its merged cells counted out (the table's map is
+// as large as rows × columns, whatever the document's own size).
+export function tooWide(table) {
+  const ends = [];
+  let held = 0;
+  return (Array.isArray(table.content) ? table.content : []).some((row, r) => {
+    held -= ends[r] || 0;
+    let cols = held;
+    for (const c of (row && Array.isArray(row.content) ? row.content : [])) {
+      const a = (c && c.attrs) || {}, w = span(+a.colspan) ? +a.colspan : 1, tall = span(+a.rowspan) ? +a.rowspan : 1;
+      cols += w;
+      if (tall > 1) { held += w; ends[r + tall] = (ends[r + tall] || 0) + w; }
+    }
+    return cols > MAX_SPAN;
+  });
 }
 
 function markIn(json) {
@@ -228,7 +247,7 @@ function nodeIn(json, inline) {
   }
   if (!known.has(json.type)) return keep();
   const type = schema.nodes[json.type];
-  if (type.isInline !== inline) return keep();
+  if (type.isInline !== inline || json.type === 'table' && tooWide(json)) return keep();
   const kids = Array.isArray(json.content) ? json.content : [];
   const content = [];
   for (const c of kids) content.push(...nodeIn(c, type.inlineContent));
@@ -269,7 +288,7 @@ function attrsOut(node) {
   const out = {};
   for (const [k, v] of Object.entries(node.attrs)) if (k !== 'extra' && v != null) out[k] = v;
   // One that was not drawn gives way once an edit sets it.
-  for (const [k, v] of Object.entries(node.attrs.extra || {})) { const a = node.type.attrs[k]; if (!a || node.attrs[k] === a.default) out[k] = v; }
+  for (const [k, v] of Object.entries(node.attrs.extra || {})) { const a = node.type.attrs[k]; if (!a || k === 'extra' || node.attrs[k] === a.default) out[k] = v; }
   return out;
 }
 function markOut(m) {

@@ -134,6 +134,22 @@ test('an attribute of the wrong kind is kept, not drawn, and spoils nothing arou
   assert.equal(toADF(h.type.schema.nodes.doc.create(null, h.type.create({ ...h.attrs, level: 3 }, h.content))).content[0].attrs.level, 3);
 });
 
+test('a table too wide to draw is kept', () => {
+  const row = (n, attrs) => ({ type: 'tableRow', content: Array.from({ length: n }, () => ({ type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [] }] })) });
+  const kind = (...rows) => fromADF({ type: 'doc', content: [{ type: 'table', content: rows }] }).firstChild.type.name;
+  assert.equal(kind(row(2, { colspan: 500 }), row(1)), 'table');
+  assert.equal(kind(row(3, { colspan: 500 }), row(1)), 'unknownBlock');
+  assert.equal(kind(row(2, { colspan: 500, rowspan: 2 }), row(1)), 'unknownBlock');
+  assert.equal(kind(row(2, { colspan: 500, rowspan: 2 }), row(0), row(2)), 'table');
+});
+
+test('a span written as text is a number, an attribute named extra stays', () => {
+  const doc = fromADF({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: '2' }, content: [] }] }] }] });
+  assert.equal(doc.firstChild.firstChild.firstChild.attrs.colspan, 2);
+  const p = { type: 'doc', version: 1, content: [{ type: 'paragraph', attrs: { extra: 'abc' }, content: [{ type: 'text', text: 'x' }] }] };
+  assert.deepEqual(toADF(fromADF(p)), p);
+});
+
 test('a malformed node costs only itself', () => {
   const p = { type: 'paragraph', content: [{ type: 'text', text: 'x', marks: {} }] };
   assert.equal(fromADF({ type: 'doc', content: [{ type: 'extension', attrs: {}, content: [null] }, p] }).childCount, 2);

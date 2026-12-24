@@ -1,15 +1,19 @@
 package adf
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cornedor/emoji"
 )
 
 // ToPlainMarkdown is ToMarkdown for a renderer that doesn't know the dialect:
 // it adds no tags and no <!-- markers -->. A status or date is its text, a card its
-// URL, a decision a list item; an expand's title stands above it in bold, a
+// URL, an emoji its glyph, a decision a list item; an expand's title stands above it in bold, a
 // picture is named, each table cell is one line. Colours, underlines, and
 // panel and column edges are left out. It is to read, not to parse back.
 //
@@ -20,9 +24,101 @@ func ToPlainMarkdown(raw json.RawMessage) string {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return ""
 	}
+	return strings.TrimSpace(writePlain(plainNodes(doc.Content), "\n\n"))
+}
+
+// writePlain is blocks, sep between them, with everything in a list item
+// indented as far as its marker, as CommonMark wants it.
+func writePlain(nodes []Node, sep string) string {
 	var b strings.Builder
-	writeBlocks(&b, plainNodes(doc.Content), "")
-	return strings.TrimSpace(b.String())
+	for _, n := range nodes {
+		var s string
+		switch n.Type {
+		case "bulletList", "orderedList", "taskList":
+			s = plainList(n)
+		case "heading":
+			level := 2
+			if v, ok := n.Attrs["level"].(float64); ok && v >= 1 && v <= 6 {
+				level = int(v)
+			}
+			s = strings.Repeat("#", level) + " " + inline(oneLine(n.Content))
+		case "codeBlock":
+			fence := "```"
+			for strings.Contains(codeText(n.Content), fence) {
+				fence += "`"
+			}
+			lang, _ := n.Attrs["language"].(string)
+			s = fence + lang + "\n" + codeText(n.Content) + "\n" + fence
+		case "blockquote":
+			s = "> " + strings.ReplaceAll(writePlain(n.Content, "\n\n"), "\n", "\n> ")
+		case "paragraph", "rule", "table", "extension":
+			var w strings.Builder
+			writeBlock(&w, n, "")
+			s = strings.Trim(w.String(), "\n")
+		default:
+			s = writePlain(n.Content, sep)
+			if s == "" {
+				s = inline([]Node{n})
+			}
+		}
+		if s == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			if sep == "\n" && (!isList(n) || n.Type == "orderedList" && listOrder(n) != 1) {
+				b.WriteString("\n") // a blank line, or it would run on in the paragraph before
+			}
+			b.WriteString(sep)
+		}
+		b.WriteString(s)
+	}
+	return b.String()
+}
+
+func isList(n Node) bool {
+	return n.Type == "bulletList" || n.Type == "orderedList" || n.Type == "taskList"
+}
+
+// indentRest is s with every line but the first n further in, empty ones left
+// empty.
+func indentRest(s string, n int) string {
+	lines := strings.Split(s, "\n")
+	for i := 1; i < len(lines); i++ {
+		if lines[i] != "" {
+			lines[i] = strings.Repeat(" ", n) + lines[i]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func plainList(n Node) string {
+	var items []string
+	num, marker := listOrder(n), "- "
+	for _, it := range n.Content {
+		box := ""
+		switch it.Type {
+		case "taskList": // the tasks under the one before
+			items = append(items, "  "+indentRest(plainList(it), 2))
+			continue
+		case "taskItem", "blockTaskItem":
+			box = "[ ] "
+			if it.Attrs["state"] == "DONE" {
+				box = "[x] "
+			}
+		}
+		if n.Type == "orderedList" {
+			marker = strconv.Itoa(num) + ". "
+			num++
+		}
+		var text string
+		if it.Type == "taskItem" {
+			text = inline(it.Content)
+		} else {
+			text = writePlain(it.Content, "\n")
+		}
+		items = append(items, strings.TrimRight(marker+box+indentRest(text, len(marker)), " "))
+	}
+	return strings.Join(items, "\n")
 }
 
 func plainNodes(nodes []Node) []Node {
@@ -40,7 +136,13 @@ func plainNode(n Node) []Node {
 		n.Marks = slices.DeleteFunc(slices.Clone(n.Marks), func(m Mark) bool {
 			return slices.Contains([]string{"underline", "subsup", "textColor", "backgroundColor"}, m.Type)
 		})
-		return []Node{n}
+		return plainText(n)
+	case "hardBreak":
+		return []Node{textNode("  \n")} // two spaces, or a renderer joins the lines
+	case "emoji":
+		short, _ := n.Attrs["shortName"].(string)
+		text, _ := n.Attrs["text"].(string)
+		return []Node{textNode(cmp.Or(emoji.Glyph(strings.Trim(short, ":")), text, short))}
 	case "status":
 		s, _ := n.Attrs["text"].(string)
 		if n.Attrs["style"] != "mixedCase" {
@@ -54,7 +156,7 @@ func plainNode(n Node) []Node {
 		}
 		return []Node{textNode(time.UnixMilli(ms).UTC().Format("2006-01-02"))}
 	case "mediaInline":
-		return []Node{textNode("[file]", "em")}
+		return []Node{textNode("[file]")}
 	case "inlineCard":
 		href, _ := n.Attrs["url"].(string)
 		return []Node{textNode(mdHref(href))}
@@ -65,7 +167,7 @@ func plainNode(n Node) []Node {
 		return plainNodes(n.Content)
 	case "expand", "nestedExpand":
 		if title, _ := n.Attrs["title"].(string); title != "" {
-			return append([]Node{plainPara(textNode(title, "strong"))}, plainNodes(n.Content)...)
+			return append([]Node{plainPara(plainText(textNode(title, "strong"))...)}, plainNodes(n.Content)...)
 		}
 		return plainNodes(n.Content)
 	case "decisionList":
@@ -134,7 +236,7 @@ func plainCell(blocks []Node) Node {
 		case "codeBlock":
 			for l := range strings.SplitSeq(codeText(n.Content), "\n") {
 				if strings.TrimSpace(l) != "" {
-					add(textNode(l, "code"))
+					add(textNode(codeSpan(l)))
 				}
 			}
 		default:
@@ -148,12 +250,27 @@ func plainCell(blocks []Node) Node {
 func oneLine(nodes []Node) []Node {
 	out := slices.Clone(nodes)
 	for i, n := range out {
-		if n.Type == "hardBreak" {
-			out[i] = textNode(" ")
+		if n.Text == "  \n" {
+			out[i].Text = " "
 		}
 		out[i].Text = strings.ReplaceAll(out[i].Text, "\n", " ")
 	}
 	return out
+}
+
+// plainText is a text node with the spaces at its ends outside its marks:
+// "** a**" is no bold.
+func plainText(n Node) []Node {
+	core := strings.TrimSpace(n.Text)
+	if core == "" || len(n.Marks) == 0 {
+		return []Node{n}
+	}
+	lead, trail, _ := strings.Cut(n.Text, core)
+	n.Text = core
+	if i := slices.IndexFunc(n.Marks, func(m Mark) bool { return m.Type == "code" }); i >= 0 && strings.Contains(core, "`") {
+		n.Text, n.Marks = codeSpan(core), slices.Delete(slices.Clone(n.Marks), i, i+1)
+	}
+	return []Node{textNode(lead), n, textNode(trail)}
 }
 
 func plainPara(content ...Node) Node { return Node{Type: "paragraph", Content: content} }
