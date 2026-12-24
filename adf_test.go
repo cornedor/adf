@@ -2,6 +2,7 @@ package adf
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -120,26 +121,48 @@ func TestPageTreeMarkdown(t *testing.T) {
 	}
 }
 
+// The addresses in a text, in <>; web/jstest/links.test.mjs has the same.
 func TestFromTextLinks(t *testing.T) {
-	doc := FromText("see (https://example.com/a_(b)?q=1), https://x.test/:rocket:. http://", nil)
-	content := doc["content"].([]any)[0].(map[string]any)["content"].([]any)
-	var got []string
-	for _, c := range content {
-		n := c.(map[string]any)
-		if n["marks"] == nil {
-			got = append(got, n["text"].(string))
-			continue
+	for in, want := range linkCases(t) {
+		var got strings.Builder
+		var walk func(any)
+		walk = func(v any) {
+			n := v.(map[string]any)
+			text, _ := n["text"].(string)
+			if marks, ok := n["marks"].([]any); ok {
+				href := marks[0].(map[string]any)["attrs"].(map[string]any)["href"]
+				if href != text {
+					t.Errorf("%q links to %q", text, href)
+				}
+				text = "<" + text + ">"
+			}
+			got.WriteString(text)
+			content, _ := n["content"].([]any)
+			for _, c := range content {
+				walk(c)
+			}
 		}
-		href := n["marks"].([]any)[0].(map[string]any)["attrs"].(map[string]any)["href"]
-		if href != n["text"] {
-			t.Errorf("%q links to %q", n["text"], href)
+		walk(FromText(in, nil))
+		if got.String() != want {
+			t.Errorf("%q:\n got %q\nwant %q", in, got.String(), want)
 		}
-		got = append(got, "<"+n["text"].(string)+">")
 	}
-	want := []string{"see (", "<https://example.com/a_(b)?q=1>", "), ", "<https://x.test/:rocket>", ":. http://"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %q\nwant %q", got, want)
+	long := "http://a" + strings.Repeat(")", 200000)
+	if got := trimURL(long); got != "http://a" {
+		t.Errorf("long: %d bytes left", len(got))
 	}
+}
+
+func linkCases(t *testing.T) map[string]string {
+	b, err := os.ReadFile("web/jstest/links.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases map[string]string
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	return cases
 }
 
 func TestFromText(t *testing.T) {

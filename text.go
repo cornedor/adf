@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/cornedor/emoji"
 )
@@ -45,27 +46,17 @@ func FromText(text string, mention *Mention) map[string]any {
 	return doc
 }
 
-var bareURL = regexp.MustCompile(`\bhttps?://[^\s<>"]+`)
+// What a web address goes on to: a space of any kind, <, > or ".
+var bareURL = regexp.MustCompile(`\bhttps?://[^\s\v\p{Z}\x{FEFF}<>"]+`)
 
-// splitLinks cuts text into text and links, one per web address in it. Marks at
-// its end, and a closing bracket it did not open, are the sentence's.
+// splitLinks cuts text into text and links, one per web address in it.
 func splitLinks(text string) []any {
 	var out []any
 	from := 0
 	for _, m := range bareURL.FindAllStringIndex(text, -1) {
-		url := text[m[0]:m[1]]
-		for {
-			cut := strings.TrimRight(url, ".,;:!?'*_")
-			if strings.HasSuffix(cut, ")") && strings.Count(cut, ")") > strings.Count(cut, "(") {
-				cut = cut[:len(cut)-1]
-			}
-			if cut == url {
-				break
-			}
-			url = cut
-		}
-		if strings.HasSuffix(url, "/") && strings.Count(url, "/") < 3 {
-			continue // http:// alone
+		url := trimURL(text[m[0]:m[1]])
+		if _, rest, _ := strings.Cut(url, "://"); strings.Trim(rest, "/") == "" {
+			continue
 		}
 		if m[0] > from {
 			out = append(out, map[string]any{"type": "text", "text": text[from:m[0]]})
@@ -78,6 +69,25 @@ func splitLinks(text string) []any {
 		out = append(out, map[string]any{"type": "text", "text": text[from:]})
 	}
 	return out
+}
+
+// trimURL takes off what belongs to the sentence around an address: marks at
+// its end, and a closing bracket it did not open. web/js/links.js does the same.
+func trimURL(url string) string {
+	url, _, _ = strings.Cut(url, "](") // [a](b)
+	extra := map[rune]int{}
+	for closing, opening := range map[rune]string{')': "(", ']': "[", '}': "{"} {
+		extra[closing] = strings.Count(url, string(closing)) - strings.Count(url, opening)
+	}
+	for {
+		r, n := utf8.DecodeLastRuneInString(url)
+		if extra[r] > 0 {
+			extra[r]--
+		} else if !strings.ContainsRune(".,;:!?'*_`”’…", r) {
+			return url
+		}
+		url = url[:len(url)-n]
+	}
 }
 
 // splitEmoji cuts text into text and emoji nodes, one per :shortcode: the

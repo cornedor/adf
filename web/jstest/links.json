@@ -1,0 +1,9 @@
+{
+  "see (https://example.com/a_(b)?q=1), then": "see (<https://example.com/a_(b)?q=1>), then",
+  "https://x.test/a\u00a0next": "<https://x.test/a>\u00a0next",
+  "http:// http:///": "http:// http:///",
+  "[https://x.test/a] {https://x.test/b}": "[<https://x.test/a>] {<https://x.test/b>}",
+  "`https://x.test/a` “https://x.test/b”…": "`<https://x.test/a>` “<https://x.test/b>”…",
+  "[https://x.test/a](https://x.test/b)": "[<https://x.test/a>](https://x.test/b)",
+  "https://x.test/a?!. xhttps://no.test": "<https://x.test/a>?!. xhttps://no.test"
+}

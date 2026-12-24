@@ -73,6 +73,7 @@
       for (const el of [all[1], $('.rte-key')]) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
       same([opened, keys], [['https://example.com/a_(b)', site + '/browse/AB-1', site + '/browse/AB-2'], ['AB-1']], 'opened, keys');
       show(doc); same($('a'), null, 'not while editing');
+      show([p(text('https://x.test/a/'), text('BOLD', { type: 'strong' }), text('/c'))], { readOnly: true }); same([...new Set([...box.querySelectorAll('a')].map(a => a.getAttribute('href')))], ['https://x.test/a/BOLD/c'], 'bold in part');
     },
     async 'editing, a click opens nothing'() {
       show([p(link('https://example.com/a'), card(site + '/browse/AB-1'))]); press($('p a'));

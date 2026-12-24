@@ -37,6 +37,7 @@ import { jiraKey, issuePill } from './issuepill.js';
 import { glyph } from './md.js';
 import { rich } from './html2md.js';
 import { spans, cached as cachedSpans } from './codehl.js';
+import { bareURLs } from './links.js';
 
 const N = schema.nodes, M = schema.marks;
 const CSS = ['prosemirror.css', 'tables.css', 'gapcursor.css'].map(f => new URL('../third_party/prosemirror/' + f, import.meta.url).href);
@@ -430,22 +431,6 @@ function rules(o) {
 }
 const emojiNode = (name, g) => N.emoji.create({ shortName: ':' + name + ':', id: [...g].map(c => c.codePointAt(0).toString(16)).filter(x => x !== 'fe0f').join('-'), text: g });
 
-// The web addresses in a text, [from, to] each. Marks at the end, and a closing bracket it did not open, are the sentence's.
-export function bareURLs(text) {
-  const out = [], count = (s, c) => s.split(c).length;
-  for (const m of text.matchAll(/\bhttps?:\/\/[^\s<>"]+/g)) {
-    let u = m[0];
-    for (;;) {
-      let cut = u.replace(/[.,;:!?'*_]+$/, '');
-      if (cut.endsWith(')') && count(cut, ')') > count(cut, '(')) cut = cut.slice(0, -1);
-      if (cut === u) break;
-      u = cut;
-    }
-    if (!/^https?:\/*$/.test(u)) out.push([m.index, m.index + u.length]);
-  }
-  return out;
-}
-
 // ---- plugins
 // Every task, decision and status carries an id of its own (ADF asks one; a split copies it).
 const ids = new Plugin({
@@ -474,11 +459,16 @@ const placeholder = text => new Plugin({
 const keyMarks = (isKey, readOnly) => {
   const find = doc => {
     const out = [];
-    doc.descendants((n, pos, parent) => {
-      if (!n.isText || parent.type.spec.code || n.marks.some(m => m.type === M.link || m.type === M.code)) return;
-      const urls = readOnly ? bareURLs(n.text) : [];
-      for (const [a, b] of urls) out.push(Decoration.inline(pos + a, pos + b, { nodeName: 'a', href: n.text.slice(a, b) }));
-      for (const m of n.text.matchAll(/(?<![\w-])[A-Z][A-Z0-9_]+-\d+(?![\w-])/g)) if (!urls.some(([a, b]) => m.index >= a && m.index < b) && (!isKey || isKey(m[0]))) out.push(Decoration.inline(pos + m.index, pos + m.index + m[0].length, { class: 'rte-key', 'data-key': m[0] }));
+    doc.descendants((n, pos) => {
+      if (!n.isTextblock) return true;
+      if (n.type.spec.code) return false;
+      // The whole line at once, as an address can be bold in part; what is no plain text stands in it as spaces.
+      let line = '';
+      n.forEach(c => { line += c.isText && !c.marks.some(m => m.type === M.link || m.type === M.code) ? c.text : ' '.repeat(c.nodeSize); });
+      const urls = readOnly ? bareURLs(line) : [], at = pos + 1;
+      for (const [a, b] of urls) out.push(Decoration.inline(at + a, at + b, { nodeName: 'a', href: line.slice(a, b) }));
+      for (const m of line.matchAll(/(?<![\w-])[A-Z][A-Z0-9_]+-\d+(?![\w-])/g)) if (!urls.some(([a, b]) => m.index >= a && m.index < b) && (!isKey || isKey(m[0]))) out.push(Decoration.inline(at + m.index, at + m.index + m[0].length, { class: 'rte-key', 'data-key': m[0] }));
+      return false;
     });
     return DecorationSet.create(doc, out);
   };
@@ -1187,7 +1177,7 @@ export function rte(o) {
     if (a && a.closest('.rte-pm') !== view.dom) return false; // in a viewer inside this one (rawView), which opens it
     if (!a || a.matches('.issue-pill') && (o.readOnly || !o.onKey)) return false;
     e.preventDefault();
-    const href = a.getAttribute('href'), tab = o.readOnly && (e.ctrlKey || e.metaKey), k = a.dataset.key || (href && o.site && jiraKey(href, o.site));
+    const href = a.getAttribute('href'), tab = o.readOnly && (e.ctrlKey || e.metaKey) && (href || o.site), k = a.dataset.key || (href && o.site && jiraKey(href, o.site));
     if (k && o.onKey && !tab) o.onKey(k);
     else if (href && /^(https?:|mailto:)/i.test(href)) window.open(href, '_blank', 'noopener');
     else if (k && o.site) window.open(String(o.site).replace(/\/+$/, '') + '/browse/' + k, '_blank', 'noopener');
