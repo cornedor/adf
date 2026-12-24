@@ -4,7 +4,8 @@
 //   configure({
 //     T(msg, ...args) → the text in the reader's language; msg is English, %s and %d take args in order
 //     issueHref(key) → where an issue opens in this app, used with onKey ('' links to Jira)
-//     issueCard(key) → {Summary, Status, Done, InProgress, Assignee, AvatarURL}, or a Promise of it; null for none
+//     issueCard(key) → {Summary, Status, Done, InProgress, Assignee, AvatarURL}, or a Promise of it; null for none.
+//       Asked for every pill drawn: the page keeps them, as it knows when one changes
 //     avatar(name, url, size) → element
 //     highlight(lang, code) → Promise of [[from, to, class], …], offsets in code
 //   })

@@ -717,7 +717,7 @@ export function rte(o) {
   function menu(anchor, items) {
     const close = pop(anchor, h('div.rte-menu', { role: 'menu' }, items.map(it => it.sep ? h('i.rte-sep')
       : h('button.rte-mi' + (it.on ? '.on' : ''), { type: 'button', role: 'menuitem', onmousedown: e => e.preventDefault(), onclick: () => { close(); it.run(); } },
-        it.icon ? icon(it.icon) : null, it.swatch ? h('span.rte-sw', { style: { '--c': it.swatch } }) : null, h('span', it.label), it.key ? h('span.dim.rte-mk', kbd(it.key).join(' ')) : null))));
+        it.icon ? icon(it.icon) : null, it.swatch ? h('span.rte-sw', { style: { '--c': it.swatch } }) : null, h('span', it.label), it.key ? h('span.dim.rte-mk', kbd(it.key)) : null))));
     return close;
   }
 
@@ -1158,7 +1158,8 @@ export function rte(o) {
       mousedown: (v, e) => !o.readOnly && !e.button && (e.ctrlKey || e.metaKey) && openLink(e),
       click: (v, e) => o.readOnly && openLink(e),
     },
-    dispatchTransaction(tr) {      // A command that would make a document Jira refuses is dropped, not applied.
+    dispatchTransaction(tr) {
+      // A command that would make a document Jira refuses is dropped, not applied.
       if (tr.docChanged) { try { tr.doc.check(); } catch (e) { console.warn('rte: invalid document refused', e); return; } }
       const state = view.state.apply(tr);
       view.updateState(state);

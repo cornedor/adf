@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>browser test</title>
+<link rel="stylesheet" href="/adf/css/theme.css">
+<link rel="stylesheet" href="/adf/css/editor.css">
+<link rel="stylesheet" href="/adf/css/content.css">
+<div id="box"></div>
+<!-- browser_test.go reads the result: "ok N", or what went wrong. -->
+<pre id="result">did not run</pre>
+<script type="module">
+  import { rte } from '/adf/js/rte.js';
+  import { configure } from '/adf/js/host.js';
+
+  const box = document.getElementById('box'), site = 'https://example.atlassian.net', failed = [], errors = [];
+  let checks = 0, r = null, name = '';
+  addEventListener('error', e => errors.push(e.message));
+  addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  const opened = [];
+  window.open = url => { opened.push(url); return null; };
+  configure({ issueCard: () => ({ Summary: 'A card', Status: 'Done', Done: true, Assignee: 'Ada Lovelace' }) });
+
+  const same = (got, want, what) => { checks++; got = JSON.stringify(got); want = JSON.stringify(want); if (got !== want) failed.push(`${name}: ${what}: got ${got}, want ${want}`); };
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  const show = (content, o = {}) => { if (r) r.destroy(); opened.length = 0; r = rte({ doc: { type: 'doc', version: 1, content }, site, ...o }); box.replaceChildren(r.toolbar, r.el); return r; };
+  const p = (...content) => ({ type: 'paragraph', content });
+  const text = (t, ...marks) => ({ type: 'text', text: t, ...(marks.length ? { marks } : {}) });
+  const link = href => text('link', { type: 'link', attrs: { href } });
+  const card = url => ({ type: 'inlineCard', attrs: { url } });
+  const press = el => { for (const t of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
+  const $ = s => box.querySelector(s);
+
+  const tests = {
+    async 'every toolbar button works'() {
+      const n = show([p(text('one'))], { onChange() {} }).toolbar.querySelectorAll('button').length;
+      same(n > 10, true, 'buttons');
+      for (let i = 0; i < n; i++) {
+        show([p(text('one'))]).view.focus();
+        const before = errors.length, b = r.toolbar.querySelectorAll('button')[i];
+        press(b); await wait(5);
+        same(errors.slice(before), [], b.title || 'button ' + i);
+      }
+    },
+    async 'the text style menu makes a heading'() {
+      show([p(text('one'))]).view.focus();
+      press(r.toolbar.querySelector('.rte-bt')); await wait(5);
+      const items = [...document.querySelectorAll('.rte-pop button, .rte-pop [role=menuitem]')];
+      const h2 = items.find(b => /Heading 2/.test(b.textContent));
+      same(!!h2, true, 'Heading 2 in the menu');
+      if (h2) { press(h2); same(r.getDoc().content[0].type, 'heading', 'block'); }
+    },
+    async 'a document runs no script'() {
+      window.ran = 0;
+      show([{ type: 'heading', attrs: { level: 'ttp://www.w3.org/1999/xhtml script' }, content: [text('window.ran++')] }, p(link('javascript:window.ran++'))], { readOnly: true });
+      press($('p a')); await wait(20);
+      same([window.ran, $('script') === null, opened], [0, true, []], 'ran, no script, opened');
+    },
+    async 'a colour is no style sheet'() {
+      show([{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { background: 'red;position:fixed' }, content: [p(text('x', { type: 'textColor', attrs: { color: 'red;position:fixed' } }))] }] }] }], { readOnly: true });
+      same([getComputedStyle($('td')).position === 'fixed', getComputedStyle($('.md-col')).position === 'fixed'], [false, false], 'fixed');
+    },
+    async 'reading, one click opens a link once'() {
+      const keys = [], onKey = k => keys.push(k);
+      show([p(link('https://example.com/a'), text(' '), card(site + '/browse/AB-1'), text(' AB-2'))], { readOnly: true, onKey }); await wait(20);
+      press($('p a:not(.issue-pill)')); press($('.issue-pill')); press($('.rte-key'));
+      same([opened, keys], [['https://example.com/a'], ['AB-1', 'AB-2']], 'opened, keys');
+    },
+    async 'editing, a click opens nothing'() {
+      show([p(link('https://example.com/a'))]); press($('p a'));
+      same(opened, [], 'opened');
+    },
+    async 'media is asked for by an id only'() {
+      const asked = [], media = id => ({ type: 'mediaSingle', attrs: { layout: 'center' }, content: [{ type: 'media', attrs: { type: 'file', id, collection: '' } }] });
+      show([media('../logout?x='), media('0a1b-2c')], { readOnly: true, mediaSrc: id => { asked.push(id); return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; } });
+      same(asked, ['0a1b-2c'], 'asked');
+    },
+    async 'a failed upload is taken out again'() {
+      show([p(text('one'))], { upload: async () => { throw new Error('413'); } });
+      r.files([new File(['a'], 'a.png', { type: 'image/png' })], 1); await wait(20);
+      same([r.busy(), JSON.stringify(r.getDoc()).includes('pending')], [false, false], 'busy, left behind');
+    },
+    async 'a viewer leaves nothing outside its element'() {
+      if (r) r.destroy(); r = null; box.replaceChildren();
+      const before = document.body.children.length;
+      const all = [1, 2, 3].map(() => rte({ doc: null, readOnly: true }));
+      same(document.body.children.length, before, 'children of the body');
+      all.forEach(v => v.destroy());
+    },
+  };
+  for (const [n, run] of Object.entries(tests)) { name = n; try { await run(); } catch (e) { failed.push(n + ': ' + (e.stack || e)); } }
+  name = 'the page'; same(errors, [], 'errors');
+  document.getElementById('result').textContent = failed.length ? failed.join('\n') : 'ok ' + checks;
+</script>
+</html>

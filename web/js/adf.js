@@ -185,10 +185,17 @@ export const schema = new Schema({ nodes, marks });
 // ---- ADF → ProseMirror
 const known = new Set(Object.keys(nodes).filter(n => !/^(text|unknownBlock|unknownInline)$/.test(n)));
 
+// Attributes are drawn as plain values, so one of another kind (or a heading level that is no level, which
+// would name the element) is refused: what carries it is kept as it was.
+const plain = (k, v) => v == null || (k === 'colwidth' ? Array.isArray(v) && v.every(w => typeof w === 'number') : typeof v !== 'object' || k === 'datasource');
 function attrsIn(type, json) {
   const given = json.attrs && typeof json.attrs === 'object' ? json.attrs : {};
   const out = {}, extra = {};
-  for (const [k, v] of Object.entries(given)) (k in type.attrs && k !== 'extra' && k !== 'raw' ? (out[k] = v) : (extra[k] = v));
+  for (const [k, v] of Object.entries(given)) {
+    if (!(k in type.attrs) || k === 'extra' || k === 'raw') { extra[k] = v; continue; }
+    if (!plain(k, v) || k === 'level' && type.name === 'heading' && ![1, 2, 3, 4, 5, 6].includes(v)) throw new TypeError(type.name + ': ' + k);
+    out[k] = v;
+  }
   if (Object.keys(extra).length) out.extra = extra;
   return out;
 }

@@ -260,7 +260,7 @@ function blocks(lines, o) {
       }
       i++;
       const code = h('code', { dataset: m[2] ? { lang: m[2] } : null }, body.join('\n'));
-      if (m[2]) paintCode(code, m[2]); // coloured by its language once the server answers
+      if (m[2]) paintCode(code, m[2]); // coloured once the page's highlighter answers
       out.push(h('pre', code));
     } else if ((m = HEADING.exec(l))) {
       out.push(h('h' + Math.min(6, m[1].length + 2), { class: 'md-h' }, inline(m[2], o))); i++;
@@ -315,7 +315,6 @@ function blocks(lines, o) {
   return out;
 }
 
-// Reads the list starting at lines[i]; appends <ul>/<ol> to out; returns the next index.
 // tree folds a page tree's list: a page with pages under it gets a toggle, open to `open` levels at
 // first; `toggle` adds expand and collapse all, `search` a box showing the matching pages and their way down.
 function tree(nodes, spec) {
@@ -365,6 +364,7 @@ function tree(nodes, spec) {
   return box;
 }
 
+// Reads the list starting at lines[i]; appends <ul>/<ol> to out; returns the next index.
 function list(lines, i, o, out) {
   const base = indentOf(lines[i]);
   const ordered = /\d/.test(LIST.exec(lines[i])[2]);

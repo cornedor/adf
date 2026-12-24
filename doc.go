@@ -25,19 +25,20 @@ import (
 // Node is one node in an Atlassian Document Format tree. Block and inline
 // nodes share the shape; Text is set on leaf "text" nodes, Content holds
 // children, Marks decorate text, Attrs carries node-specific fields (heading
-// level, link href, code language, …).
+// level, link href, code language, …). Unmarshal a document into one to walk
+// it, or build one and marshal it for the functions here.
 type Node struct {
 	Type    string         `json:"type"`
-	Text    string         `json:"text"`
-	Content []Node         `json:"content"`
-	Marks   []Mark         `json:"marks"`
-	Attrs   map[string]any `json:"attrs"`
+	Text    string         `json:"text,omitempty"`
+	Content []Node         `json:"content,omitempty"`
+	Marks   []Mark         `json:"marks,omitempty"`
+	Attrs   map[string]any `json:"attrs,omitempty"`
 }
 
 // Mark is formatting on a text node.
 type Mark struct {
 	Type  string         `json:"type"`
-	Attrs map[string]any `json:"attrs"`
+	Attrs map[string]any `json:"attrs,omitempty"`
 }
 
 // InlineNode is an inline node of typ with attrs, as JSON to keep.

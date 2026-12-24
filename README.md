@@ -19,11 +19,12 @@ go get github.com/cornedor/adf
 ```
 
 ```go
-md := adf.ToMarkdown(raw)     // raw is the ADF JSON from the API
-doc := adf.FromMarkdown(md)   // ready to marshal and send back
+md := adf.ToMarkdown(raw)            // raw is the ADF JSON from the API: markdown to read
+doc := adf.FromMarkdown("**Hello**") // a new document, ready to marshal and send
 ```
 
-To edit a document that exists, keep what markdown has no words for:
+To edit a document that exists, keep what markdown has no words for. Pictures,
+columns and macros would be lost by way of `ToMarkdown`:
 
 ```go
 e, err := adf.ToEditable(raw)              // e.Markdown to edit, e.Kept beside it
@@ -31,10 +32,12 @@ doc := adf.FromMarkdownKept(edited, e.Kept) // macros and the like go back as th
 ```
 
 `ToEditable` returns an error for a document that would not survive the trip.
-Some attributes that don't show are not checked, and an edit of the block they
-are on drops them: a task's, status's or table's `localId`, a panel's own icon,
-a card's width and layout, a link's Confluence metadata. A status reads in
-capitals. Editing the document itself in the browser keeps all of them.
+Some things that don't show are not checked, and saving drops them from every
+block that was written as markdown, edited or not: a task's, status's or
+table's `localId`, a panel's own icon, a card's width and layout, a code
+block's `uniqueId`, a link's Confluence metadata, empty paragraphs. A status
+reads in capitals. The browser editor works on the document itself and keeps
+them.
 Also there: `FromText` and `LinkMentions` for comments that mention people,
 `ToggleTask` for a checkbox, `Fingerprint` to notice a change made meanwhile,
 `ReplaceMedia` for the pictures. See the
@@ -59,9 +62,9 @@ GitHub's markdown, plus what ADF adds to it:
 | header cell off the first row | `<!-- th -->` at the start of the cell |
 | smart link, card | `<https://…>`, `<!-- card: https://… -->` on its own line |
 | mention, emoji | `@Name`, `:shortcode:` |
-| picture | `![name](attachment#MEDIA-ID "320px wrap-left")`: see `ReplaceMedia` |
-| columns | `<!-- layout -->`, then `<!-- column: 50 -->` … `<!-- /column -->` each, `<!-- /layout -->` |
-| page tree of laneway's servers | `<!-- tree: open=2, toggle -->` … `<!-- /tree -->` |
+| picture (to read) | `![name](attachment#MEDIA-ID "320px wrap-left")`: see `ReplaceMedia` |
+| columns (to read) | `<!-- layout -->`, then `<!-- column: 50 -->` … `<!-- /column -->` each, `<!-- /layout -->` |
+| page tree of laneway's servers (to read) | `<!-- tree: open=2, toggle -->` … `<!-- /tree -->` |
 
 And from `ToEditable`, naming what is in `Kept`:
 
@@ -107,7 +110,8 @@ editor.destroy(); viewer.destroy(); // when they leave the page
 ```
 
 The options are listed at the top of [md.js](web/js/md.js) and
-[rte.js](web/js/rte.js). `render` never parses its input as HTML.
+[rte.js](web/js/rte.js). `render` never parses its input as HTML. [html2md.js](web/js/html2md.js) turns
+pasted HTML into the same markdown.
 
 `ToMarkdown` writes an emoji as its shortcode, and `render` draws it once the
 page has handed over the table, built from Go's `emoji.Names` and `emoji.Glyph`:
@@ -125,7 +129,7 @@ import { configure } from '/adf/js/host.js';
 
 configure({
   T: (msg, ...args) => translate(msg, args),   // labels; the message is the English text
-  issueCard: key => fetchCard(key),            // {Summary, Status, Done, InProgress, Assignee, AvatarURL}
+  issueCard: key => fetchCard(key),            // {Summary, Status, Done, InProgress, Assignee, AvatarURL}; asked per pill: cache it
   issueHref: key => '/issue/' + key,           // where onKey opens an issue
   avatar: (name, url, size) => element,
   highlight: (lang, code) => tokens(lang, code), // Promise of [[from, to, class], …]
@@ -142,11 +146,18 @@ itself and leaves the sheet out.
 go run ./example   # http://127.0.0.1:8090
 ```
 
+## Tests
+
+`go test ./...` runs everything: the modules' own tests with node, and the
+editor in a headless Chrome (the one in the `PATH`, or `CHROME=/path`). Without
+either, that part is skipped.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Third-party parts keep their own:
 
 - `emoji/table_gen.go`: from the Mattermost web client, Apache-2.0
-  ([licence](emoji/LICENSE)), who generate it from emoji-datasource (MIT)
+  ([licence](emoji/LICENSE)), who generate it from emoji-datasource, MIT
+  ([licence](emoji/LICENSE-emoji-datasource))
 - `web/third_party/prosemirror`: ProseMirror and what it stands on, MIT
 - `web/js/icons.js`: Lucide, ISC ([licence](web/third_party/lucide/LICENSE))

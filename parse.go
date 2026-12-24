@@ -13,8 +13,9 @@ import (
 	"github.com/cornedor/adf/emoji"
 )
 
-// FromMarkdown parses the markdown ToMarkdown writes back into a
-// document: the inverse over the editable set.
+// FromMarkdown is md as a document. It reads back what ToMarkdown writes for
+// text, but not pictures, columns or macros: to change a document that
+// exists, use ToEditable and FromMarkdownKept.
 func FromMarkdown(md string) map[string]any { return FromMarkdownKept(md, nil) }
 
 // FromMarkdownKept is FromMarkdown with placeholder lines replaced by the

@@ -101,3 +101,21 @@ test('a document cannot put a script link or a style of its own in the page', ()
   assert.equal(style(schema.nodes.layoutColumn.spec, { width: '50;position:fixed' }), null);
   assert.equal(style(schema.nodes.layoutColumn.spec, { width: 50 }), 'flex:50');
 });
+
+test('a node with an attribute of the wrong kind is kept, the rest of the document drawn', () => {
+  const text = [{ type: 'text', text: 'x' }], p = { type: 'paragraph', content: text };
+  const row = colwidth => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colwidth }, content: [p] }] }] });
+  for (const bad of [
+    { type: 'heading', attrs: { level: 'ttp://www.w3.org/1999/xhtml script' }, content: text },
+    { type: 'heading', attrs: { level: 7 }, content: text },
+    row('x'),
+    { type: 'mediaSingle', content: [{ type: 'media', attrs: { id: 'a', type: 'file', alt: ['script'] } }] },
+    { type: 'paragraph', content: [{ type: 'emoji', attrs: { shortName: ':x:', text: ['script', {}] } }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: {} } }] }] },
+  ]) {
+    const doc = { type: 'doc', version: 1, content: [bad, p] }, pm = fromADF(doc);
+    assert.deepEqual(toADF(pm).content, doc.content);
+    pm.descendants(n => { assert.ok(n.type.name !== 'heading', 'drawn as a heading'); if (n.type.spec.toDOM) assert.doesNotThrow(() => n.type.spec.toDOM(n)); });
+  }
+  assert.equal(fromADF({ type: 'doc', content: [row([120])] }).firstChild.type.name, 'table');
+});
