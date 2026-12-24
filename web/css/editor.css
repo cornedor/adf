@@ -50,7 +50,7 @@
 .rte-cols { display: flex; gap: .857rem; margin: .5em 0; } .rte-col { flex: 1; min-width: 0; border: 1px dashed var(--border); border-radius: var(--radius); padding: .286rem .571rem; }
 .rte-kept { display: inline-flex; align-items: center; gap: .3em; font-size: .9em; color: var(--fg-2); background: var(--bg-3); border: 1px dashed var(--border); border-radius: var(--radius); padding: .1em .55em; cursor: default; }
 div.rte-kept { display: flex; margin: .4em 0; }
-.rte-icard { white-space: nowrap; } .rte-link { color: var(--accent); background: var(--bg-3); border-radius: 3px; padding: 0 .3em; font-size: .92em; }
+.rte-icard { overflow-wrap: anywhere; } .rte-link { color: var(--accent); background: var(--bg-3); border-radius: 3px; padding: 0 .3em; font-size: .92em; }
 .rte-icard .ico { vertical-align: -.12em; }
 /* pictures: sized by their edges, placed by the bar over them */
 .rte-img { margin: .6em 0; display: flex; justify-content: center; clear: both; }
