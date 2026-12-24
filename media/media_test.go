@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
+	"time"
 )
 
 func TestRefs(t *testing.T) {
@@ -80,6 +81,63 @@ func TestFind(t *testing.T) {
 	}
 	if _, err := ids.Find(t.Context(), get, []string{"9"}, uuid("1")); err == nil || errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "429") {
 		t.Errorf("a refused one: %v", err)
+	}
+}
+
+func TestAtTheSameTime(t *testing.T) {
+	get, asked, _ := jira(t)
+	hold := make(chan struct{})
+	slow := func(ctx context.Context, path string) (*http.Response, error) {
+		select {
+		case <-hold:
+			return get(ctx, path)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	findAll := func(ids *IDs, n int, ctx context.Context) chan error {
+		errs := make(chan error, n)
+		for range n {
+			go func() {
+				at, err := ids.Find(ctx, slow, []string{"1", "2"}, uuid("2"))
+				if err == nil && at != "2" {
+					err = fmt.Errorf("found %q", at)
+				}
+				errs <- err
+			}()
+		}
+		return errs
+	}
+	flying := func(ids *IDs) int { ids.mu.Lock(); defer ids.mu.Unlock(); return len(ids.flying) }
+
+	var ids IDs
+	gone, leave := context.WithCancel(t.Context())
+	first := findAll(&ids, 1, gone)
+	for flying(&ids) < 2 {
+		time.Sleep(time.Millisecond)
+	}
+	rest := findAll(&ids, 6, t.Context())
+	// One who waits can leave, and one who asked leaves the question to the others.
+	short, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if err := <-findAll(&ids, 1, short); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a waiting caller that left: %v", err)
+	}
+	leave()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Errorf("the first caller, that left: %v", err)
+	}
+	close(hold)
+	for range 6 {
+		if err := <-rest; err != nil {
+			t.Error(err)
+		}
+	}
+	if n := asked.Load(); n != 2 {
+		t.Errorf("asked Jira %d times for 2 attachments", n)
+	}
+	if n := flying(&ids); n != 0 {
+		t.Errorf("%d questions left behind", n)
 	}
 }
 

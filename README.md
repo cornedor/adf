@@ -164,6 +164,10 @@ configure({
 use, with defaults for light and dark. A page with its own look defines those
 itself and leaves the sheet out.
 
+A document is drawn in a box with class `md`, its pictures in `.rte-media`. A rule
+of your own for `.md img`, a `max-height` for one, hits those too and stretches
+them: leave them out with `:not(.rte-media img)`.
+
 ## Example
 
 ```sh

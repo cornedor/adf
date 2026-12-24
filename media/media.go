@@ -86,10 +86,20 @@ func ContentPath(attachmentID string) string {
 var ErrNotFound = errors.New("no attachment is this file")
 
 // IDs knows the Media Services id of attachments. One never changes, so each
-// is asked once. The zero value is ready; use one for each Jira site.
+// is asked once, also when callers want it at the same time. The zero value is
+// ready; use one for each Jira site.
 type IDs struct {
-	mu    sync.Mutex
-	known map[string]string // by attachment id
+	mu     sync.Mutex
+	known  map[string]string // by attachment id
+	flying map[string]*lookup
+}
+
+// lookup is a question on its way; id and the rest are set once done closes.
+type lookup struct {
+	done chan struct{}
+	id   string
+	err  error
+	left bool // its caller went away, so err says nothing of the attachment
 }
 
 // atOnce is how many attachments are asked at a time.
@@ -99,9 +109,55 @@ var file = regexp.MustCompile(`/file/([0-9a-fA-F-]{36})/`)
 
 // Of is the Media Services id of an attachment, for a media node of it.
 func (s *IDs) Of(ctx context.Context, get Get, attachmentID string) (string, error) {
-	if id, ok := s.cached(attachmentID); ok {
-		return id, nil
+	for {
+		s.mu.Lock()
+		if id, ok := s.known[attachmentID]; ok {
+			s.mu.Unlock()
+			return id, nil
+		}
+		l, asked := s.flying[attachmentID]
+		if !asked {
+			l = &lookup{done: make(chan struct{}), left: true}
+			if s.flying == nil {
+				s.flying = map[string]*lookup{}
+			}
+			s.flying[attachmentID] = l
+		}
+		s.mu.Unlock()
+		if !asked {
+			return s.look(ctx, get, attachmentID, l)
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-l.done:
+		}
+		if !l.left {
+			return l.id, l.err
+		}
 	}
+}
+
+// look asks Jira, and tells the callers waiting on l.
+func (s *IDs) look(ctx context.Context, get Get, attachmentID string, l *lookup) (string, error) {
+	defer func() { // also when get panics
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if l.id != "" {
+			if s.known == nil {
+				s.known = map[string]string{}
+			}
+			s.known[attachmentID] = l.id
+		}
+		delete(s.flying, attachmentID)
+		close(l.done)
+	}()
+	l.id, l.err = ask(ctx, get, attachmentID)
+	l.left = l.err != nil && ctx.Err() != nil
+	return l.id, l.err
+}
+
+func ask(ctx context.Context, get Get, attachmentID string) (string, error) {
 	resp, err := get(ctx, ContentPath(attachmentID))
 	if err != nil {
 		return "", err
@@ -111,12 +167,6 @@ func (s *IDs) Of(ctx context.Context, get Get, attachmentID string) (string, err
 	if m == nil {
 		return "", fmt.Errorf("attachment %s: no media id (%s)", attachmentID, resp.Status)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.known == nil {
-		s.known = map[string]string{}
-	}
-	s.known[attachmentID] = m[1]
 	return m[1], nil
 }
 
