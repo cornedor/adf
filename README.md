@@ -82,6 +82,25 @@ And from `ToEditable`, naming what is in `Kept`:
 `ToMarkdown` is for reading: it does not escape text that happens to look like
 markdown (`5 * 3 * 2`), which `ToEditable` does.
 
+## Pictures and files
+
+A document names a file by a Media Services id, which Jira's API gives for no
+attachment. Package `media` finds the attachment and serves it safely:
+
+```go
+import "github.com/cornedor/adf/media"
+
+var ids media.IDs // one for each Jira site; each attachment is asked once
+
+// get does a signed-in GET on the site with a client from media.NoRedirect.
+id, err := ids.Find(ctx, get, attachmentIDs, mediaID) // among one issue's attachments
+// GET media.ContentPath(id), redirects followed, then:
+err = media.Serve(w, resp.Body, filename, 16<<20) // pictures show, the rest downloads
+```
+
+`media.Refs(docs...)` lists the files documents show: none means nothing to
+ask. In the browser, `mediaSrc(id)` gives the viewer the address of your route.
+
 ## Browser
 
 Serve the files under one path:
