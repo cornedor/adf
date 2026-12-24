@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cornedor/adf/emoji"
+	"github.com/cornedor/emoji"
 )
 
 // FromMarkdown is md as a document. It reads back what ToMarkdown writes for

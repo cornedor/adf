@@ -47,7 +47,7 @@ Also there: `FromText` and `LinkMentions` for comments that mention people,
 `ReplaceMedia` for the pictures. See the
 [package documentation](https://pkg.go.dev/github.com/cornedor/adf).
 
-`github.com/cornedor/adf/emoji` maps emoji shortcodes to glyphs.
+Emoji shortcodes come from [cornedor/emoji](https://github.com/cornedor/emoji).
 
 ### The markdown
 
@@ -118,7 +118,8 @@ The options are listed at the top of [md.js](web/js/md.js) and
 pasted HTML into the same markdown.
 
 `ToMarkdown` writes an emoji as its shortcode, and `render` draws it once the
-page has handed over the table, built from Go's `emoji.Names` and `emoji.Glyph`:
+page has handed over the table, built from [cornedor/emoji](https://github.com/cornedor/emoji)'s
+`emoji.Names` and `emoji.Glyph`:
 
 ```js
 import { emojiTable } from '/adf/js/md.js';
@@ -160,8 +161,5 @@ either, that part is skipped.
 
 MIT, see [LICENSE](LICENSE). Third-party parts keep their own:
 
-- `emoji/table_gen.go`: from the Mattermost web client, Apache-2.0
-  ([licence](emoji/LICENSE)), who generate it from emoji-datasource, MIT
-  ([licence](emoji/LICENSE.emoji-datasource))
 - `web/third_party/prosemirror`: ProseMirror and what it stands on, MIT
 - `web/js/icons.js`: Lucide, ISC ([licence](web/third_party/lucide/LICENSE))

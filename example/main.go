@@ -13,8 +13,8 @@ import (
 	"strings"
 
 	"github.com/cornedor/adf"
-	"github.com/cornedor/adf/emoji"
 	"github.com/cornedor/adf/web"
+	"github.com/cornedor/emoji"
 )
 
 //go:embed index.html

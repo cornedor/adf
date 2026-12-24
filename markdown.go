@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cornedor/adf/emoji"
+	"github.com/cornedor/emoji"
 )
 
 // ToMarkdown is an ADF document as markdown to read. Anything unrecognised

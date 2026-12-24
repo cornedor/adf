@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cornedor/adf/emoji"
+	"github.com/cornedor/emoji"
 )
 
 // Mention names a user to ping: a real mention node is the only form Jira
