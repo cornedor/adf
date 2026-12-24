@@ -18,7 +18,8 @@ import (
 // panel and column edges are left out. It is to read, not to parse back.
 //
 // What people wrote stays as they wrote it: a "<img>" typed in Jira or a link
-// to javascript: is still there, for the renderer to escape or refuse.
+// to javascript: is still there, for the renderer to escape or refuse, and a
+// line that starts with "# " is a heading.
 func ToPlainMarkdown(raw json.RawMessage) string {
 	var doc Node
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -65,7 +66,7 @@ func writePlain(nodes []Node, sep string) string {
 			continue
 		}
 		if b.Len() > 0 {
-			if sep == "\n" && (!isList(n) || n.Type == "orderedList" && listOrder(n) != 1) {
+			if sep == "\n" && (!isList(n) || n.Type == "orderedList" && listOrder(n) != 1 || bareMarker(s)) {
 				b.WriteString("\n") // a blank line, or it would run on in the paragraph before
 			}
 			b.WriteString(sep)
@@ -73,6 +74,13 @@ func writePlain(nodes []Node, sep string) string {
 		b.WriteString(s)
 	}
 	return b.String()
+}
+
+// bareMarker: a list whose first item is empty. Under a line of text, "-" would
+// make that a heading and "1." would be text.
+func bareMarker(list string) bool {
+	first, _, _ := strings.Cut(list, "\n")
+	return !strings.Contains(first, " ")
 }
 
 func isList(n Node) bool {
@@ -270,7 +278,14 @@ func plainText(n Node) []Node {
 	if i := slices.IndexFunc(n.Marks, func(m Mark) bool { return m.Type == "code" }); i >= 0 && strings.Contains(core, "`") {
 		n.Text, n.Marks = codeSpan(core), slices.Delete(slices.Clone(n.Marks), i, i+1)
 	}
-	return []Node{textNode(lead), n, textNode(trail)}
+	out := []Node{n}
+	if lead != "" {
+		out = slices.Insert(out, 0, textNode(lead))
+	}
+	if trail != "" {
+		out = append(out, textNode(trail))
+	}
+	return out
 }
 
 func plainPara(content ...Node) Node { return Node{Type: "paragraph", Content: content} }

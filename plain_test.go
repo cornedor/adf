@@ -28,6 +28,8 @@ func TestToPlainMarkdown(t *testing.T) {
 		{"table without a header", `{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","content":[` + p(x) + `]},{"type":"tableCell","content":[]}]}]}`,
 			"|  |  |\n| --- | --- |\n| x |  |"},
 		{"spaces and marks", p(`{"type":"text","text":"Note: ","marks":[{"type":"strong"}]},{"type":"text","text":"a ` + "`b`" + `","marks":[{"type":"code"}]}`), "**Note:** `` a `b` ``"},
+		{"marks that end alike", p(`{"type":"text","text":"Status: ","marks":[{"type":"strong"}]},{"type":"text","text":"red","marks":[{"type":"strong"},{"type":"textColor","attrs":{"color":"#f00"}}]},{"type":"text","text":".","marks":[{"type":"strong"}]}`), "**Status:** **red.**"},
+		{"empty nested item", `{"type":"bulletList","content":[{"type":"listItem","content":[` + p(x) + `,{"type":"bulletList","content":[{"type":"listItem","content":[` + p("") + `]}]}]}]}`, "- x\n\n  -"},
 		{"emoji and line break", p(`{"type":"emoji","attrs":{"shortName":":rocket:"}},{"type":"hardBreak"},` + x), "🚀  \nx"},
 		{"heading on one line", `{"type":"heading","attrs":{"level":3},"content":[` + x + `,{"type":"hardBreak"},` + x + `]}`, "### x x"},
 		{"numbered", `{"type":"orderedList","content":[

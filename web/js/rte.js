@@ -693,7 +693,6 @@ function rawView(raw, viewer) {
   const span = v => (!flat && Number.isInteger(+v) && +v > 1 && +v <= 1000 ? +v : null);
   function draw(n) {
     const a = n.attrs && typeof n.attrs === 'object' ? n.attrs : {}, content = Array.isArray(n.content) ? n.content : [];
-    if (!content.length) return h('div.rte-kept', icon('lock'), ' ', keptLabel(n));
     switch (n.type) {
       case 'bulletList': return h('ul', kids(content));
       case 'orderedList': return h('ol', { start: Number.isInteger(a.order) ? a.order : null }, kids(content));
@@ -711,8 +710,11 @@ function rawView(raw, viewer) {
       case 'blockquote': return h('blockquote', kids(content));
       case 'panel': return h('div', { class: panelClass(a.panelType) }, kids(content));
       case 'expand': case 'nestedExpand': return h('details.md-expand', { open: true }, h('summary', typeof a.title === 'string' ? a.title : ''), kids(content));
-      default: return h('div', a.extensionKey ? h('div.rte-kept', icon('lock'), ' ', keptLabel({ attrs: a, type: n.type })) : null, kids(content));
+      case 'media': return h('div.rte-file', icon('file'), ' ', typeof a.alt === 'string' && a.alt || T('File'));
+      case 'codeBlock': return h('pre.rte-code', h('code', content.map(c => (c && typeof c.text === 'string' ? c.text : '\n'))));
     }
+    if (!content.length) return h('div.rte-kept', icon('lock'), ' ', keptLabel(n));
+    return h('div', a.extensionKey ? h('div.rte-kept', icon('lock'), ' ', keptLabel({ attrs: a, type: n.type })) : null, kids(content));
   }
   return draw(raw);
 }
@@ -724,7 +726,7 @@ const keptView = (ctx) => (node, view) => {
     dom.append(rawView(node.attrs.raw || {}, viewer));
     return { dom, ignoreMutation: () => true, stopEvent: () => true, destroy: () => inner.forEach(r => r.destroy()) };
   }
-  const dom = h((inline ? 'span' : 'div') + '.rte-kept', { title: ctx.wiki ? T('Kept as it is: edit it in Confluence') : T('Kept as it is: edit it in Jira') }, icon('lock'), ' ', keptLabel(node.attrs.raw));
+  const dom = h((inline ? 'span' : 'div') + '.rte-kept', { title: ctx.wiki ? T('Kept as it is: edit it in Confluence') : T('Kept as it is: edit it in Jira') }, icon('lock'), ' ', keptLabel(node.attrs.raw, view.editable ? 60 : Infinity));
   return { dom, ignoreMutation: () => true };
 };
 

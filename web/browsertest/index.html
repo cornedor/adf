@@ -87,6 +87,7 @@
         { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 1e9 }, content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p(text('nested'))] }] }] }] }] }] }], { readOnly: true });
       const seen = r.el.textContent;
       for (const t of [long + ' first', 'quoted', 'excerpt', long + ' body', 'milk', 'nested']) same(seen.includes(t), true, t.slice(-12));
+      same(r.view.state.doc.textBetween(0, r.view.state.doc.content.size, '\n').includes('quoted'), true, 'copied');
       same([box.querySelectorAll('.rte-raw li').length, $('.rte-pop'), $('li.task input').checked], [4, null, true], 'items, class, checked');
       press($('.rte-raw a')); same(opened, ['https://example.com/a'], 'opened');
       show([list]); same([!!$('.rte-kept'), $('.rte-raw')], [true, null], 'editing, kept whole');
@@ -99,11 +100,20 @@
         same([r.el.textContent.includes('before'), r.el.textContent.includes('after')], [true, true], JSON.stringify(bad));
       }
     },
-    async 'a table of wide cells is drawn in time'() {
+    async 'reading, odd parts keep their text and shape'() {
+      const cell = (...c) => ({ type: 'tableCell', content: c }), row = (...c) => ({ type: 'tableRow', content: c });
+      show([{ type: 'taskList', content: [{ type: 'taskItem', attrs: { state: 'DONE' }, content: [p(text('word '.repeat(40) + 'end'))] }] },
+        { type: 'taskList', content: [{ type: 'taskItem', attrs: { state: 'DONE' } }, { type: 'blockTaskItem', content: [p(text('b'))] }] },
+        { type: 'table', content: [row(cell(), cell({ type: 'table', content: [row(cell(p(text('in'))))] }))] },
+        { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'panel', content: [p(text('p'))] }, { type: 'mediaGroup', content: [{ type: 'media', attrs: { alt: 'plan.pdf' } }, null, { type: 'codeBlock', content: [text('a'), { type: 'hardBreak' }, text('b')] }] }] }] }], { readOnly: true });
+      same([r.el.textContent.includes('word end'), r.el.textContent.includes('plan.pdf'), box.querySelectorAll('.rte-raw .task input:checked').length, [...box.querySelectorAll('.rte-raw tr')].some(t => [...t.children].some(c => c.tagName !== 'TD'))], [true, true, 1, false], 'text, file, tick, cells');
+      same([...box.querySelectorAll('.rte-raw pre')].map(x => x.textContent), ['a\nb'], 'code');
+    },
+    async 'a table of wide cells is kept'() {
       const cell = colspan => ({ type: 'tableCell', attrs: { colspan }, content: [p(text('c'))] }), rows = [{ type: 'tableRow', content: Array.from({ length: 300 }, () => cell(1000)) }, ...Array.from({ length: 300 }, () => ({ type: 'tableRow', content: [cell(1)] }))];
       for (const readOnly of [true, false]) {
-        const t = performance.now(); show([{ type: 'table', content: rows }], { readOnly }); box.getBoundingClientRect();
-        same(performance.now() - t < 5000, true, 'under 5 s, readOnly ' + readOnly);
+        show([{ type: 'table', content: rows }], { readOnly }); // drawn with its merged cells, it takes over a minute
+        same([!!$(readOnly ? '.rte-raw td' : '.rte-kept'), $('td[colspan]')], [true, null], 'readOnly ' + readOnly);
       }
     },
     async 'reading, a code block can be copied'() {

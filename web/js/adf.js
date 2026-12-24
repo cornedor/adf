@@ -121,10 +121,11 @@ const nodes = {
     toDOM: n => ['span', { 'data-inline-card': '', 'data-url': n.attrs.url, class: 'rte-icard' }, n.attrs.url || ''], leafText: n => n.attrs.url || '' },
   // Kept whole: the JSON of a node the editor can't edit (raw), drawn as a chip.
   unknownBlock: { group: 'block', atom: true, attrs: { raw: { default: null } },
-    parseDOM: [{ tag: 'div[data-adf]', getAttrs: d => rawAttr(d) }], toDOM: n => ['div', { 'data-adf': JSON.stringify(n.attrs.raw), class: 'rte-kept' }, keptLabel(n.attrs.raw)] },
+    parseDOM: [{ tag: 'div[data-adf]', getAttrs: d => rawAttr(d) }], toDOM: n => ['div', { 'data-adf': JSON.stringify(n.attrs.raw), class: 'rte-kept' }, keptLabel(n.attrs.raw)],
+    leafText: n => textOf(n.attrs.raw).trim() },
   unknownInline: { group: 'inline', inline: true, atom: true, attrs: { raw: { default: null } },
     parseDOM: [{ tag: 'span[data-adf]', getAttrs: d => rawAttr(d) }], toDOM: n => ['span', { 'data-adf': JSON.stringify(n.attrs.raw), class: 'rte-kept' }, keptLabel(n.attrs.raw)],
-    leafText: n => keptLabel(n.attrs.raw) },
+    leafText: n => keptLabel(n.attrs.raw, Infinity) },
 };
 
 function cell(tag, role) {
@@ -153,13 +154,13 @@ export const fits = raw => nodeIn(raw, false).every(n => n.type.name !== 'unknow
 export const isInline = raw => !!raw && (raw.type === 'text' || !!(schema.nodes[raw.type] || {}).isInline);
 export const panelClass = type => 'md-panel p-' + (typeof type === 'string' && word(type) ? type : 'info');
 // A kept node's label: its kind, a macro's name, the text in it.
-export function keptLabel(raw) {
+export function keptLabel(raw, max = 60) {
   if (!raw || typeof raw !== 'object') return '?';
   const name = raw.attrs && [raw.attrs.extensionTitle, raw.attrs.extensionKey].find(v => v && typeof v === 'string');
   const text = textOf(raw).trim();
-  return (name ? name : raw.type || 'node') + (text ? ': ' + (text.length > 60 ? text.slice(0, 60) + '…' : text) : '');
+  return (name || (typeof raw.type === 'string' && raw.type) || 'node') + (text ? ': ' + (text.length > max ? text.slice(0, max) + '…' : text) : '');
 }
-const textOf = n => (!n ? '' : (n.text || '') + (Array.isArray(n.content) ? n.content.map(textOf).join(' ') : ''));
+const textOf = n => (!n ? '' : (typeof n.text === 'string' ? n.text : '') + (Array.isArray(n.content) ? n.content.map(textOf).join(' ') : ''));
 
 const marks = {
   link: { attrs: A('href', 'title', 'id', 'collection', 'occurrenceKey'), inclusive: false,
