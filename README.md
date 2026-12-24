@@ -23,6 +23,9 @@ md := adf.ToMarkdown(raw)            // raw is the ADF JSON from the API: markdo
 doc := adf.FromMarkdown("**Hello**") // a new document, ready to marshal and send
 ```
 
+`ToMarkdown` writes the tags and markers in the table below, for a renderer that
+knows them. For any other, `ToPlainMarkdown` writes only common markdown.
+
 To edit a document that exists, keep what markdown has no words for. Pictures,
 columns and macros would be lost by way of `ToMarkdown`:
 

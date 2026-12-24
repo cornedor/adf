@@ -1,0 +1,37 @@
+package adf
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestToPlainMarkdown(t *testing.T) {
+	const x = `{"type":"text","text":"x"}`
+	p := func(inline string) string { return `{"type":"paragraph","content":[` + inline + `]}` }
+	for _, tt := range []struct{ name, blocks, want string }{
+		{"marks", p(`{"type":"text","text":"a","marks":[{"type":"strong"},{"type":"textColor","attrs":{"color":"#ff0000"}},{"type":"underline"}]}`), "**a**"},
+		{"status and date", p(`{"type":"status","attrs":{"text":"done","color":"green"}},{"type":"text","text":" "},{"type":"date","attrs":{"timestamp":"1767225600000"}}`), "DONE 2026-01-01"},
+		{"cards", p(`{"type":"inlineCard","attrs":{"url":"https://x.test/a"}}`) + `,{"type":"blockCard","attrs":{"url":"https://x.test/b c"}}`, "https://x.test/a\n\nhttps://x.test/b%20c"},
+		{"panel", `{"type":"panel","attrs":{"panelType":"info"},"content":[` + p(x) + `]}`, "x"},
+		{"expand", `{"type":"expand","attrs":{"title":"More"},"content":[` + p(x) + `]}`, "**More**\n\nx"},
+		{"columns", `{"type":"layoutSection","content":[{"type":"layoutColumn","attrs":{"width":50},"content":[` + p(x) + `]}]}`, "x"},
+		{"decision", `{"type":"decisionList","content":[{"type":"decisionItem","content":[` + x + `]}]}`, "- x"},
+		{"tasks", `{"type":"taskList","content":[{"type":"taskItem","attrs":{"state":"DONE"},"content":[` + x + `]}]}`, "- [x] x"},
+		{"picture", `{"type":"mediaSingle","content":[{"type":"media","attrs":{"id":"1-2","alt":"a.png"}},{"type":"caption","content":[` + x + `]}]}`, "*[a.png]*\n\nx"},
+		{"table", `{"type":"table","content":[
+			{"type":"tableRow","content":[{"type":"tableHeader","content":[` + p(x) + `]},{"type":"tableHeader","content":[` + p(x) + `]}]},
+			{"type":"tableRow","content":[{"type":"tableHeader","attrs":{"background":"#ff0000"},"content":[` + p(x+`,{"type":"hardBreak"},{"type":"text","text":"y|z"}`) + `,` + p(x) + `]},
+				{"type":"tableCell","content":[{"type":"codeBlock","content":[{"type":"text","text":"a\nb"}]}]}]}]}`,
+			"| x | x |\n| --- | --- |\n| x y\\|z x | `a` `b` |"},
+		{"table without a header", `{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","content":[` + p(x) + `]},{"type":"tableCell","content":[]}]}]}`,
+			"|  |  |\n| --- | --- |\n| x |  |"},
+		{"nested", `{"type":"bulletList","attrs":{"lanewayTree":{"open":1}},"content":[{"type":"listItem","content":[` + p(`{"type":"mention","attrs":{"text":"@Ada"}}`) + `]}]}`, "- @Ada"},
+	} {
+		if got := ToPlainMarkdown(json.RawMessage(`{"type":"doc","version":1,"content":[` + tt.blocks + `]}`)); got != tt.want {
+			t.Errorf("%s:\n got %q\nwant %q", tt.name, got, tt.want)
+		}
+	}
+	if got := ToPlainMarkdown(nil); got != "" {
+		t.Errorf("nil: %q", got)
+	}
+}
