@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/cornedor/emoji"
@@ -188,7 +189,8 @@ func prependMention(blocks []any, nodes []any) []any {
 }
 
 // LinkMentions turns each "@Name" in the document's text into a mention of
-// that person, longest names first so "@Ada Lovelace" wins over "@Ada".
+// that person: the longest name that fits, so "@Ada Lovelace" wins over "@Ada",
+// and only a whole one, so "@Adam" is not Ada.
 func LinkMentions(node map[string]any, ms []Mention) {
 	if len(ms) == 0 {
 		return
@@ -198,21 +200,49 @@ func LinkMentions(node map[string]any, ms []Mention) {
 	splitTexts(node, func(text string) []any { return splitMentions(text, ms) })
 }
 
-// splitMentions cuts text into text and mention nodes.
+// splitMentions cuts text into text and mention nodes. ms has the longest names
+// first.
 func splitMentions(text string, ms []Mention) []any {
-	for _, m := range ms {
-		at := "@" + m.DisplayName
-		if i := strings.Index(text, at); i >= 0 {
-			var out []any
-			if i > 0 {
-				out = append(out, splitMentions(text[:i], ms)...)
+	var out []any
+	from := 0
+	for i := 0; i < len(text); i++ {
+		if text[i] != '@' || i > from && wordEnds(text[from:i]) {
+			continue
+		}
+		for _, m := range ms {
+			rest, ok := strings.CutPrefix(text[i+1:], m.DisplayName)
+			if !ok || m.DisplayName == "" || wordGoesOn(rest) {
+				continue
 			}
-			out = append(out, map[string]any{"type": "mention", "attrs": map[string]any{"id": m.AccountID, "text": at}})
-			if rest := text[i+len(at):]; rest != "" {
-				out = append(out, splitMentions(rest, ms)...)
+			if i > from {
+				out = append(out, map[string]any{"type": "text", "text": text[from:i]})
 			}
-			return out
+			out = append(out, map[string]any{"type": "mention", "attrs": map[string]any{"id": m.AccountID, "text": "@" + m.DisplayName}})
+			from = len(text) - len(rest)
+			i = from - 1
+			break
 		}
 	}
-	return []any{map[string]any{"type": "text", "text": text}}
+	if from < len(text) {
+		out = append(out, map[string]any{"type": "text", "text": text[from:]})
+	}
+	return out
+}
+
+func isWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// wordEnds: an @ after s is in a word, as in a mail address.
+func wordEnds(s string) bool {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return isWord(r)
+}
+
+// wordGoesOn: a name before s is only the start of another one, as Ada is of
+// Adam, and Jan of Jan-Willem.
+func wordGoesOn(s string) bool {
+	r, n := utf8.DecodeRuneInString(s)
+	if r == '-' {
+		r, _ = utf8.DecodeRuneInString(s[n:])
+	}
+	return isWord(r) || unicode.IsMark(r)
 }

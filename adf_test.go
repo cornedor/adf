@@ -335,6 +335,30 @@ func TestLinkMentions(t *testing.T) {
 	}
 }
 
+// The mentions in a text, in <>.
+func TestLinkMentionsWholeNames(t *testing.T) {
+	ms := []Mention{{"1", "Ada"}, {"2", "Ada Lovelace"}, {"3", "Jan"}, {"4", "Zoë"}, {"5", ""}}
+	for in, want := range map[string]string{
+		"@Adam and @Ada":            "@Adam and <@Ada>",
+		"@Ada Lovelace, @Ada Lover": "<@Ada Lovelace>, <@Ada> Lover",
+		"@Jan-Willem @Jan- @Jan's":  "@Jan-Willem <@Jan>- <@Jan>'s",
+		"mail x@Ada.test (@Zoë)":    "mail x@Ada.test (<@Zoë>)",
+		"@Ada@Jan @ @Zoe\u0308":     "<@Ada><@Jan> @ @Zoe\u0308",
+	} {
+		got := ""
+		for _, n := range splitMentions(in, slices.SortedFunc(slices.Values(ms), func(a, b Mention) int { return len(b.DisplayName) - len(a.DisplayName) })) {
+			if m := n.(map[string]any); m["type"] == "mention" {
+				got += "<" + m["attrs"].(map[string]any)["text"].(string) + ">"
+			} else {
+				got += m["text"].(string)
+			}
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestInlineLabel(t *testing.T) {
 	for _, c := range []struct {
 		n    Node
