@@ -430,6 +430,22 @@ function rules(o) {
 }
 const emojiNode = (name, g) => N.emoji.create({ shortName: ':' + name + ':', id: [...g].map(c => c.codePointAt(0).toString(16)).filter(x => x !== 'fe0f').join('-'), text: g });
 
+// The web addresses in a text, [from, to] each. Marks at the end, and a closing bracket it did not open, are the sentence's.
+export function bareURLs(text) {
+  const out = [], count = (s, c) => s.split(c).length;
+  for (const m of text.matchAll(/\bhttps?:\/\/[^\s<>"]+/g)) {
+    let u = m[0];
+    for (;;) {
+      let cut = u.replace(/[.,;:!?'*_]+$/, '');
+      if (cut.endsWith(')') && count(cut, ')') > count(cut, '(')) cut = cut.slice(0, -1);
+      if (cut === u) break;
+      u = cut;
+    }
+    if (!/^https?:\/*$/.test(u)) out.push([m.index, m.index + u.length]);
+  }
+  return out;
+}
+
 // ---- plugins
 // Every task, decision and status carries an id of its own (ADF asks one; a split copies it).
 const ids = new Plugin({
@@ -454,13 +470,15 @@ const placeholder = text => new Plugin({
     },
   },
 });
-// Issue keys of known projects drawn as links (ctrl+click opens one).
-const keyMarks = isKey => {
+// Issue keys of known projects drawn as links (ctrl+click opens one); to read, web addresses too.
+const keyMarks = (isKey, readOnly) => {
   const find = doc => {
     const out = [];
     doc.descendants((n, pos, parent) => {
       if (!n.isText || parent.type.spec.code || n.marks.some(m => m.type === M.link || m.type === M.code)) return;
-      for (const m of n.text.matchAll(/(?<![\w-])[A-Z][A-Z0-9_]+-\d+(?![\w-])/g)) if (!isKey || isKey(m[0])) out.push(Decoration.inline(pos + m.index, pos + m.index + m[0].length, { class: 'rte-key', 'data-key': m[0] }));
+      const urls = readOnly ? bareURLs(n.text) : [];
+      for (const [a, b] of urls) out.push(Decoration.inline(pos + a, pos + b, { nodeName: 'a', href: n.text.slice(a, b) }));
+      for (const m of n.text.matchAll(/(?<![\w-])[A-Z][A-Z0-9_]+-\d+(?![\w-])/g)) if (!urls.some(([a, b]) => m.index >= a && m.index < b) && (!isKey || isKey(m[0]))) out.push(Decoration.inline(pos + m.index, pos + m.index + m[0].length, { class: 'rte-key', 'data-key': m[0] }));
     });
     return DecorationSet.create(doc, out);
   };
@@ -1169,8 +1187,8 @@ export function rte(o) {
     if (a && a.closest('.rte-pm') !== view.dom) return false; // in a viewer inside this one (rawView), which opens it
     if (!a || a.matches('.issue-pill') && (o.readOnly || !o.onKey)) return false;
     e.preventDefault();
-    const href = a.getAttribute('href'), k = a.dataset.key || (href && o.site && jiraKey(href, o.site));
-    if (k && o.onKey) o.onKey(k);
+    const href = a.getAttribute('href'), tab = o.readOnly && (e.ctrlKey || e.metaKey), k = a.dataset.key || (href && o.site && jiraKey(href, o.site));
+    if (k && o.onKey && !tab) o.onKey(k);
     else if (href && /^(https?:|mailto:)/i.test(href)) window.open(href, '_blank', 'noopener');
     else if (k && o.site) window.open(String(o.site).replace(/\/+$/, '') + '/browse/' + k, '_blank', 'noopener');
     return true;
@@ -1178,7 +1196,7 @@ export function rte(o) {
 
   // ---- the view
   const plugins = [listKeys, rules(o), keymap(keys), keymap(baseKeymap), history(), dropCursor({ class: 'rte-drop' }), gapCursor(),
-    columnResizing({ cellMinWidth: 48 }), tableEditing(), ids, placeholder(o.placeholder), keyMarks(o.isKey), codeColours()];
+    columnResizing({ cellMinWidth: 48 }), tableEditing(), ids, placeholder(o.placeholder), keyMarks(o.isKey, o.readOnly), codeColours()];
   const scroller = h(o.readOnly ? 'div.rte-body.rte-ro.md' : 'div.input.ed-ta.rte-body.md');
   if (o.rows) scroller.style.minHeight = 'calc(' + o.rows + ' * 1.5em + .714rem + 2px)';
   const mk = adf => EditorState.create({ doc: fromADF(adf), plugins });

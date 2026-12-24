@@ -120,6 +120,28 @@ func TestPageTreeMarkdown(t *testing.T) {
 	}
 }
 
+func TestFromTextLinks(t *testing.T) {
+	doc := FromText("see (https://example.com/a_(b)?q=1), https://x.test/:rocket:. http://", nil)
+	content := doc["content"].([]any)[0].(map[string]any)["content"].([]any)
+	var got []string
+	for _, c := range content {
+		n := c.(map[string]any)
+		if n["marks"] == nil {
+			got = append(got, n["text"].(string))
+			continue
+		}
+		href := n["marks"].([]any)[0].(map[string]any)["attrs"].(map[string]any)["href"]
+		if href != n["text"] {
+			t.Errorf("%q links to %q", n["text"], href)
+		}
+		got = append(got, "<"+n["text"].(string)+">")
+	}
+	want := []string{"see (", "<https://example.com/a_(b)?q=1>", "), ", "<https://x.test/:rocket>", ":. http://"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
 func TestFromText(t *testing.T) {
 	t.Run("paragraphs and hardBreaks", func(t *testing.T) {
 		doc := FromText("line one\nline two\n\nsecond para", nil)

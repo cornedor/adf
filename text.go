@@ -1,6 +1,7 @@
 package adf
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -16,7 +17,8 @@ type Mention struct {
 
 // FromText builds a minimal ADF document from plain text for posting a
 // comment (the inverse of ToMarkdown, much narrower). Blank lines separate
-// paragraphs; single newlines within a paragraph become hardBreaks; a run of
+// paragraphs; single newlines within a paragraph become hardBreaks; a web
+// address becomes a link and a known :shortcode: an emoji; a run of
 // lines beginning with ">" becomes a blockquote (so a quoted reply renders as
 // one). When mention is non-nil a real mention node — the only form Jira
 // notifies on — plus a space is prepended to the first body paragraph, or
@@ -38,8 +40,44 @@ func FromText(text string, mention *Mention) map[string]any {
 		blocks = []any{paragraphNode([]string{" "})}
 	}
 	doc := map[string]any{"type": "doc", "version": 1, "content": blocks}
+	splitTexts(doc, splitLinks)
 	splitTexts(doc, splitEmoji)
 	return doc
+}
+
+var bareURL = regexp.MustCompile(`\bhttps?://[^\s<>"]+`)
+
+// splitLinks cuts text into text and links, one per web address in it. Marks at
+// its end, and a closing bracket it did not open, are the sentence's.
+func splitLinks(text string) []any {
+	var out []any
+	from := 0
+	for _, m := range bareURL.FindAllStringIndex(text, -1) {
+		url := text[m[0]:m[1]]
+		for {
+			cut := strings.TrimRight(url, ".,;:!?'*_")
+			if strings.HasSuffix(cut, ")") && strings.Count(cut, ")") > strings.Count(cut, "(") {
+				cut = cut[:len(cut)-1]
+			}
+			if cut == url {
+				break
+			}
+			url = cut
+		}
+		if strings.HasSuffix(url, "/") && strings.Count(url, "/") < 3 {
+			continue // http:// alone
+		}
+		if m[0] > from {
+			out = append(out, map[string]any{"type": "text", "text": text[from:m[0]]})
+		}
+		from = m[0] + len(url)
+		out = append(out, map[string]any{"type": "text", "text": url,
+			"marks": []any{map[string]any{"type": "link", "attrs": map[string]any{"href": url}}}})
+	}
+	if from < len(text) {
+		out = append(out, map[string]any{"type": "text", "text": text[from:]})
+	}
+	return out
 }
 
 // splitEmoji cuts text into text and emoji nodes, one per :shortcode: the

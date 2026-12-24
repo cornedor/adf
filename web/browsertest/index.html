@@ -65,6 +65,15 @@
       press($('p a:not(.issue-pill)')); press($('.issue-pill')); press($('.rte-key'));
       same([opened, keys], [['https://example.com/a'], ['AB-1', 'AB-2']], 'opened, keys');
     },
+    async 'reading, a web address in the text is a link, and ctrl opens a tab'() {
+      const keys = [], onKey = k => keys.push(k), doc = [p(text('see (https://example.com/a_(b)). ' + site + '/browse/AB-1, AB-2 http://'))];
+      show(doc, { readOnly: true, onKey });
+      same([...box.querySelectorAll('a')].map(a => a.getAttribute('href')), ['https://example.com/a_(b)', site + '/browse/AB-1'], 'links');
+      const all = box.querySelectorAll('a'); press(all[0]); press(all[1]);
+      for (const el of [all[1], $('.rte-key')]) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+      same([opened, keys], [['https://example.com/a_(b)', site + '/browse/AB-1', site + '/browse/AB-2'], ['AB-1']], 'opened, keys');
+      show(doc); same($('a'), null, 'not while editing');
+    },
     async 'editing, a click opens nothing'() {
       show([p(link('https://example.com/a'), card(site + '/browse/AB-1'))]); press($('p a'));
       same([opened, box.querySelectorAll('a[target=_blank]').length], [[], 0], 'opened, links that open themselves');
