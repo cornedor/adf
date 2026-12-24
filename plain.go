@@ -8,10 +8,13 @@ import (
 )
 
 // ToPlainMarkdown is ToMarkdown for a renderer that doesn't know the dialect:
-// no tags and no <!-- markers -->. A status or date is its text, a card its
+// it adds no tags and no <!-- markers -->. A status or date is its text, a card its
 // URL, a decision a list item; an expand's title stands above it in bold, a
 // picture is named, each table cell is one line. Colours, underlines, and
 // panel and column edges are left out. It is to read, not to parse back.
+//
+// What people wrote stays as they wrote it: a "<img>" typed in Jira or a link
+// to javascript: is still there, for the renderer to escape or refuse.
 func ToPlainMarkdown(raw json.RawMessage) string {
 	var doc Node
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -50,6 +53,8 @@ func plainNode(n Node) []Node {
 			return nil
 		}
 		return []Node{textNode(time.UnixMilli(ms).UTC().Format("2006-01-02"))}
+	case "mediaInline":
+		return []Node{textNode("[file]", "em")}
 	case "inlineCard":
 		href, _ := n.Attrs["url"].(string)
 		return []Node{textNode(mdHref(href))}
@@ -146,6 +151,7 @@ func oneLine(nodes []Node) []Node {
 		if n.Type == "hardBreak" {
 			out[i] = textNode(" ")
 		}
+		out[i].Text = strings.ReplaceAll(out[i].Text, "\n", " ")
 	}
 	return out
 }

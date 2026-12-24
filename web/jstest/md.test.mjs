@@ -17,7 +17,7 @@ class Node_ {
 globalThis.document = { createElement: t => new Node_(t), createElementNS: (_, t) => new Node_(t), createDocumentFragment: () => new Node_(),
   createTextNode: s => ({ nodeType: 3, textContent: s }) };
 const all = (el, tag, out = []) => { for (const k of el.kids || []) { if (k.tag === tag) out.push(k); all(k, tag, out); } return out; };
-const { render } = await import('../js/md.js');
+const { render, emojiTable } = await import('../js/md.js');
 
 test('a task with tasks under it is numbered before them, as ToggleTask counts', () => {
   const asked = [], out = render('- [ ] parent\n  - [ ] child\n- [ ] last', { onTask: (n, total) => asked.push([n, total]) });
@@ -37,4 +37,15 @@ test('a picture is asked for by an id, never a path', () => {
 test('a link that is not to a page or an address is its text', () => {
   const out = render('[x](javascript:alert(1)) [y](https://example.com)');
   assert.deepEqual(all(out, 'a').map(a => a.attrs.href || a.href), ['https://example.com']);
+});
+
+test('bullets after tasks are a list of their own', () => {
+  assert.deepEqual(all(render('- [ ] a\n\n- b\n- c'), 'ul').map(l => [l.attrs.class || '', l.kids.length]), [['tasks', 1], ['', 2]]);
+});
+
+test('an emoji is one of the table', () => {
+  document.querySelectorAll ||= () => [];
+  emojiTable({ rocket: '🚀' });
+  assert.equal(render(':rocket: :constructor:').textContent, '🚀 :constructor:');
+  emojiTable(null);
 });

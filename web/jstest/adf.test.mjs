@@ -102,20 +102,39 @@ test('a document cannot put a script link or a style of its own in the page', ()
   assert.equal(style(schema.nodes.layoutColumn.spec, { width: 50 }), 'flex:50');
 });
 
-test('a node with an attribute of the wrong kind is kept, the rest of the document drawn', () => {
-  const text = [{ type: 'text', text: 'x' }], p = { type: 'paragraph', content: text };
-  const row = colwidth => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colwidth }, content: [p] }] }] });
-  for (const bad of [
-    { type: 'heading', attrs: { level: 'ttp://www.w3.org/1999/xhtml script' }, content: text },
-    { type: 'heading', attrs: { level: 7 }, content: text },
-    row('x'),
-    { type: 'mediaSingle', content: [{ type: 'media', attrs: { id: 'a', type: 'file', alt: ['script'] } }] },
-    { type: 'paragraph', content: [{ type: 'emoji', attrs: { shortName: ':x:', text: ['script', {}] } }] },
-    { type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: {} } }] }] },
+test('an attribute of the wrong kind is kept, not drawn, and spoils nothing around it', () => {
+  const text = [{ type: 'text', text: 'x' }], p = { type: 'paragraph', content: text }, inPara = (...content) => ({ type: 'paragraph', content });
+  const table = attrs => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs, content: [p] }] }] });
+  const drawn = pm => { let s = ''; const walk = d => { if (Array.isArray(d)) d.forEach(walk); else if (d && typeof d === 'object') Object.entries(d).forEach(([k, v]) => { s += k + '=' + v + ';'; }); else s += d + ';'; }; pm.descendants(n => { if (n.type.spec.toDOM) walk(n.type.spec.toDOM(n)); n.marks.forEach(m => walk(m.type.spec.toDOM(m))); }); return s; };
+  for (const [bad, type, no] of [
+    [{ type: 'heading', attrs: { level: 'ttp://www.w3.org/1999/xhtml script' }, content: text }, 'heading', 'script'],
+    [{ type: 'heading', attrs: { level: 7 }, content: text }, 'heading', 'h7'],
+    [table({ colwidth: 'wide' }), 'table', 'wide'],
+    [table({ colspan: 1e9 }), 'table', '1000000000'],
+    [{ type: 'panel', attrs: { panelType: 'x rte-pop' }, content: [p] }, 'panel', 'rte-pop'],
+    [inPara({ type: 'status', attrs: { text: 'a', color: 'x rte-pop' } }), 'status', 'rte-pop'],
+    [{ type: 'mediaSingle', content: [{ type: 'media', attrs: { id: 'a', type: 'file', alt: ['script'] } }] }, 'media', 'script'],
+    [inPara({ type: 'emoji', attrs: { shortName: ':x:', text: ['script', {}] } }), 'emoji', 'script'],
+    [inPara({ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: { a: 'script' } } }] }), 'text', 'script'],
   ]) {
     const doc = { type: 'doc', version: 1, content: [bad, p] }, pm = fromADF(doc);
-    assert.deepEqual(toADF(pm).content, doc.content);
-    pm.descendants(n => { assert.ok(n.type.name !== 'heading', 'drawn as a heading'); if (n.type.spec.toDOM) assert.doesNotThrow(() => n.type.spec.toDOM(n)); });
+    const found = new Set(); pm.descendants(n => { found.add(n.type.name); });
+    assert.ok(found.has(type), type + ' is drawn');
+    assert.ok(!drawn(pm).includes(no), type + ' draws ' + no);
+    const out = toADF(pm).content, sent = JSON.stringify(out); // defaults may join, nothing goes
+    for (const v of [bad.attrs, bad.type === 'table' && bad.content[0].content[0].attrs].filter(Boolean)) for (const [k, x] of Object.entries(v)) assert.ok(sent.includes(JSON.stringify(k) + ':' + JSON.stringify(x)), k);
+    assert.ok(sent.includes('"text":"x"') || bad.type === 'mediaSingle');
   }
-  assert.equal(fromADF({ type: 'doc', content: [row([120])] }).firstChild.type.name, 'table');
+  // What is fine is drawn, whatever else it carries.
+  const card = { type: 'inlineCard', attrs: { url: 'https://example.com/a', data: { name: 'n' } } };
+  assert.equal(fromADF({ type: 'doc', content: [inPara(card)] }).firstChild.firstChild.type.name, 'inlineCard');
+  assert.equal(fromADF({ type: 'doc', content: [table({ colwidth: [null, 120], colspan: 2 })] }).firstChild.type.name, 'table');
+  // An edit of the attribute is sent, not the one that could not be drawn.
+  const h = fromADF({ type: 'doc', content: [{ type: 'heading', attrs: { level: 'x' }, content: text }] }).firstChild;
+  assert.equal(toADF(h.type.schema.nodes.doc.create(null, h.type.create({ ...h.attrs, level: 3 }, h.content))).content[0].attrs.level, 3);
+});
+
+test('a malformed node costs only itself', () => {
+  const p = { type: 'paragraph', content: [{ type: 'text', text: 'x', marks: {} }] };
+  assert.equal(fromADF({ type: 'doc', content: [{ type: 'extension', attrs: {}, content: [null] }, p] }).childCount, 2);
 });

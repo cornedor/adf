@@ -155,7 +155,7 @@ export function keptLabel(raw) {
   const text = textOf(raw).trim();
   return (name ? name : raw.type || 'node') + (text ? ': ' + (text.length > 60 ? text.slice(0, 60) + '…' : text) : '');
 }
-const textOf = n => (n.text || '') + (Array.isArray(n.content) ? n.content.map(textOf).join(' ') : '');
+const textOf = n => (!n ? '' : (n.text || '') + (Array.isArray(n.content) ? n.content.map(textOf).join(' ') : ''));
 
 const marks = {
   link: { attrs: A('href', 'title', 'id', 'collection', 'occurrenceKey'), inclusive: false,
@@ -185,16 +185,21 @@ export const schema = new Schema({ nodes, marks });
 // ---- ADF → ProseMirror
 const known = new Set(Object.keys(nodes).filter(n => !/^(text|unknownBlock|unknownInline)$/.test(n)));
 
-// Attributes are drawn as plain values, so one of another kind (or a heading level that is no level, which
-// would name the element) is refused: what carries it is kept as it was.
-const plain = (k, v) => v == null || (k === 'colwidth' ? Array.isArray(v) && v.every(w => typeof w === 'number') : typeof v !== 'object' || k === 'datasource');
+// What a document may have drawn of an attribute. Some name an element or a class, or size the table, so
+// those are checked for what they are; the rest are plain values.
+const span = v => Number.isInteger(v) && v > 0 && v <= 1000, word = v => v == null || /^[a-z]+$/i.test(v);
+const CHECK = {
+  'heading.level': v => [1, 2, 3, 4, 5, 6].includes(v), colspan: v => v == null || span(v), rowspan: v => v == null || span(v),
+  colwidth: v => v == null || (Array.isArray(v) && v.every(w => w == null || typeof w === 'number')),
+  'panel.panelType': word, 'status.color': word, data: () => true, datasource: () => true,
+};
+const drawable = (type, k, v) => (CHECK[type.name + '.' + k] || CHECK[k] || (x => x == null || typeof x !== 'object'))(v);
+// attrsIn: what can't be drawn rides along in extra, its default drawn instead.
 function attrsIn(type, json) {
   const given = json.attrs && typeof json.attrs === 'object' ? json.attrs : {};
   const out = {}, extra = {};
   for (const [k, v] of Object.entries(given)) {
-    if (!(k in type.attrs) || k === 'extra' || k === 'raw') { extra[k] = v; continue; }
-    if (!plain(k, v) || k === 'level' && type.name === 'heading' && ![1, 2, 3, 4, 5, 6].includes(v)) throw new TypeError(type.name + ': ' + k);
-    out[k] = v;
+    (k in type.attrs && k !== 'extra' && k !== 'raw' && drawable(type, k, v) ? out : extra)[k] = v;
   }
   if (Object.keys(extra).length) out.extra = extra;
   return out;
@@ -214,7 +219,7 @@ function nodeIn(json, inline) {
   if (json.type === 'text') {
     if (!inline) return keep();
     if (typeof json.text !== 'string' || !json.text) return [];
-    const ms = (json.marks || []).map(markIn).filter(Boolean);
+    const ms = (Array.isArray(json.marks) ? json.marks : []).map(markIn).filter(Boolean);
     return [schema.text(json.text, ms.reduce((set, m) => m.addToSet(set), []))];
   }
   if (!known.has(json.type)) return keep();
@@ -237,7 +242,7 @@ function nodeIn(json, inline) {
     if (!ok) return keep();
   }
   try {
-    const ms = (json.marks || []).map(markIn).filter(Boolean);
+    const ms = (Array.isArray(json.marks) ? json.marks : []).map(markIn).filter(Boolean);
     const node = type.create(attrsIn(type, json), frag, ms.reduce((set, m) => m.addToSet(set), []));
     node.check();
     return [node];
@@ -259,7 +264,8 @@ export function fromADF(json) {
 function attrsOut(node) {
   const out = {};
   for (const [k, v] of Object.entries(node.attrs)) if (k !== 'extra' && v != null) out[k] = v;
-  if (node.attrs.extra) Object.assign(out, node.attrs.extra);
+  // One that was not drawn gives way once an edit sets it.
+  for (const [k, v] of Object.entries(node.attrs.extra || {})) { const a = node.type.attrs[k]; if (!a || node.attrs[k] === a.default) out[k] = v; }
   return out;
 }
 function markOut(m) {

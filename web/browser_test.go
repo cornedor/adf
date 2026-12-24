@@ -18,7 +18,7 @@ import (
 // a headless Chrome: $CHROME, or one in the PATH. CI must have one.
 func TestBrowser(t *testing.T) {
 	chrome := os.Getenv("CHROME")
-	for _, name := range []string{"google-chrome", "chromium", "chrome-headless-shell"} {
+	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chrome-headless-shell"} {
 		if p, err := exec.LookPath(name); err == nil {
 			chrome = cmp.Or(chrome, p)
 		}

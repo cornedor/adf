@@ -69,10 +69,10 @@ const placed = title => { const m = /(?:^|\s)(align-start|align-end|wrap-left|wr
 let glyphs = null;
 export function emojiTable(t) {
   glyphs = t || null;
-  if (glyphs) for (const e of document.querySelectorAll('.md-emo')) { const g = glyphs[e.dataset.n]; if (g) e.textContent = g; }
+  if (glyphs) for (const e of document.querySelectorAll('.md-emo')) { const g = glyph(e.dataset.n); if (g) e.textContent = g; }
 }
 // glyph: name's emoji, once the table is in.
-export const glyph = n => (glyphs && glyphs[n]) || '';
+export const glyph = n => (glyphs && Object.hasOwn(glyphs, n) && glyphs[n]) || '';
 const EMOJI = /:([a-z0-9_+-]{1,60}):/y;
 const SQUARE = /^(\d{1,2})_[a-z]+_square_(blue|green|orange|purple|red|yellow|teal)$/;
 function emojiAt(s, i) {
@@ -81,7 +81,7 @@ function emojiAt(s, i) {
   if (!m) return null;
   const sq = SQUARE.exec(m[1]);
   if (sq) return { len: m[0].length, node: h('span.md-sq.sq-' + sq[2], { title: m[0] }, sq[1]) };
-  const g = glyphs && glyphs[m[1]];
+  const g = glyph(m[1]);
   if (glyphs && !g) return null; // not an emoji: the text as it is
   return { len: m[0].length, node: h('span.md-emo', { title: m[0], dataset: { n: m[1] } }, g || m[0]) };
 }
@@ -364,15 +364,17 @@ function tree(nodes, spec) {
   return box;
 }
 
-// Reads the list starting at lines[i]; appends <ul>/<ol> to out; returns the next index.
+const isTask = s => /^\[[ xX]\]\s/.test(s);
+// Reads the list starting at lines[i], tasks or bullets; appends <ul>/<ol> to out; returns the next index.
 function list(lines, i, o, out) {
   const base = indentOf(lines[i]);
   const ordered = /\d/.test(LIST.exec(lines[i])[2]);
   const start = ordered ? parseInt(LIST.exec(lines[i])[2], 10) : 1;
+  const tasks = isTask(LIST.exec(lines[i])[3]);
   const items = [];
   while (i < lines.length) {
     const m = LIST.exec(lines[i]);
-    if (!m || indentOf(lines[i]) !== base || /\d/.test(m[2]) !== ordered) break;
+    if (!m || indentOf(lines[i]) !== base || /\d/.test(m[2]) !== ordered || isTask(m[3]) !== tasks) break;
     const body = [m[3]];
     const pad = base + m[2].length + 1;
     i++;

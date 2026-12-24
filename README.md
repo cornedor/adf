@@ -25,6 +25,8 @@ doc := adf.FromMarkdown("**Hello**") // a new document, ready to marshal and sen
 
 `ToMarkdown` writes the tags and markers in the table below, for a renderer that
 knows them. For any other, `ToPlainMarkdown` writes only common markdown.
+Neither escapes what people typed: a renderer that lets HTML or `javascript:`
+links through needs its output sanitised.
 
 To edit a document that exists, keep what markdown has no words for. Pictures,
 columns and macros would be lost by way of `ToMarkdown`:
@@ -36,8 +38,7 @@ doc := adf.FromMarkdownKept(edited, e.Kept) // macros and the like go back as th
 
 `ToEditable` returns an error for a document that would not survive the trip.
 Some things that don't show are not checked, and saving drops them from every
-block that was written as markdown, edited or not: a task's, status's or
-table's `localId`, a panel's own icon, a card's width and layout, a code
+block that was written as markdown, edited or not: every `localId`, a panel's own icon, a card's width and layout, a code
 block's `uniqueId`, a link's Confluence metadata, empty paragraphs. A status
 reads in capitals. The browser editor works on the document itself and keeps
 them.
