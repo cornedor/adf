@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>adf example</title>
+<link rel="stylesheet" href="/adf/css/theme.css">
+<link rel="stylesheet" href="/adf/css/editor.css">
+<link rel="stylesheet" href="/adf/css/content.css">
+<style>
+  body { margin: 0; padding: 1rem; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--font-ui); }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr)); gap: 1rem; align-items: start; }
+  section { min-width: 0; padding: 1rem; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); }
+  h2 { margin: 0 0 .5rem; font-size: 1rem; }
+  a { color: var(--accent); }
+  #source { overflow: auto; white-space: pre-wrap; font: .85em var(--font-mono); }
+</style>
+<main>
+  <section><h2>Read only, from ADF</h2><div id="read"></div></section>
+  <section><h2>From markdown</h2><div id="md" class="md"></div></section>
+  <section><h2>Editor</h2><div id="edit"></div></section>
+  <section><h2>Markdown of the editor's document</h2><pre id="source"></pre></section>
+</main>
+<script type="module">
+  import { configure } from '/adf/js/host.js';
+  import { render, emojiTable } from '/adf/js/md.js';
+  import { rte } from '/adf/js/rte.js';
+
+  const site = 'https://example.atlassian.net';
+  const cards = { 'DEMO-7': { Summary: 'Cache the exchange rates', Status: 'In progress', InProgress: true, Assignee: 'Ada Lovelace' } };
+  configure({ issueCard: key => cards[key] || null });
+
+  emojiTable({ rocket: '🚀', tada: '🎉' }); // a real page serves the whole table (emoji.Names, emoji.Glyph)
+  const post = (path, body) => fetch(path, { method: 'POST', body });
+  const doc = await (await fetch('/doc')).json();
+  document.getElementById('read').append(rte({ doc, readOnly: true, site }).el);
+
+  const editor = rte({
+    doc, site, rows: 8, placeholder: 'Describe it…',
+    people: () => new Map([['Ada Lovelace', 'a1'], ['Grace Hopper', 'g1']]),
+    findEmoji: async q => (await fetch('/emoji?q=' + encodeURIComponent(q))).json(),
+    convert: async md => (await post('/adf', md)).json(),
+    onChange: show,
+  });
+  document.getElementById('edit').append(editor.toolbar, editor.el);
+
+  async function show() {
+    const md = await (await post('/markdown', JSON.stringify(editor.getDoc()))).text();
+    document.getElementById('source').textContent = md;
+    document.getElementById('md').replaceChildren(render(md, { site, names: ['Ada Lovelace', 'Grace Hopper'], onKey: key => window.open(site + '/browse/' + key, '_blank', 'noopener') }));
+  }
+  show();
+</script>
+</html>

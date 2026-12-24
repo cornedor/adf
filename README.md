@@ -1,0 +1,152 @@
+# adf
+
+Reads, draws and edits the Atlassian Document Format (ADF), the JSON that Jira
+and Confluence keep descriptions, comments and pages in.
+
+- **Go**: ADF to markdown and back. What markdown can't say is written as comments
+  and tags, and a block that would not survive an edit is kept as it was.
+- **Browser**: that markdown drawn as Jira shows it, and a visual editor on the
+  document itself. Plain ES modules embedded in the Go package, no build step.
+
+This is an independent project. It is not affiliated with, endorsed by or
+sponsored by Atlassian. Atlassian, Jira and Confluence are trademarks of
+Atlassian.
+
+## Go
+
+```sh
+go get github.com/cornedor/adf
+```
+
+```go
+md := adf.ToMarkdown(raw)     // raw is the ADF JSON from the API
+doc := adf.FromMarkdown(md)   // ready to marshal and send back
+```
+
+To edit a document that exists, keep what markdown has no words for:
+
+```go
+e, err := adf.ToEditable(raw)              // e.Markdown to edit, e.Kept beside it
+doc := adf.FromMarkdownKept(edited, e.Kept) // macros and the like go back as they were
+```
+
+`ToEditable` returns an error for a document that would not survive the trip.
+Some attributes that don't show are not checked, and an edit of the block they
+are on drops them: a task's, status's or table's `localId`, a panel's own icon,
+a card's width and layout, a link's Confluence metadata. A status reads in
+capitals. Editing the document itself in the browser keeps all of them.
+Also there: `FromText` and `LinkMentions` for comments that mention people,
+`ToggleTask` for a checkbox, `Fingerprint` to notice a change made meanwhile,
+`ReplaceMedia` for the pictures. See the
+[package documentation](https://pkg.go.dev/github.com/cornedor/adf).
+
+`github.com/cornedor/adf/emoji` maps emoji shortcodes to glyphs.
+
+### The markdown
+
+GitHub's markdown, plus what ADF adds to it:
+
+| ADF | Markdown |
+| --- | --- |
+| heading, list, task, quote, rule, code, table | as GitHub's |
+| panel | `<!-- panel:info -->` … `<!-- /panel -->` |
+| expand | `<!-- expand: Title -->` … `<!-- /expand -->` |
+| status, date | `<status color="green">DONE</status>`, `<date>2026-01-31</date>` |
+| text colour, highlight | `<span style="color:#bf2600">…</span>`, `background-color` |
+| underline, sub, sup | `<u>`, `<sub>`, `<sup>` |
+| cell colour | `<!-- bg:#ffebe6 -->` at the start of the cell |
+| decision | `<> Text` |
+| header cell off the first row | `<!-- th -->` at the start of the cell |
+| smart link, card | `<https://…>`, `<!-- card: https://… -->` on its own line |
+| mention, emoji | `@Name`, `:shortcode:` |
+| picture | `![name](attachment#MEDIA-ID "320px wrap-left")`: see `ReplaceMedia` |
+| columns | `<!-- layout -->`, then `<!-- column: 50 -->` … `<!-- /column -->` each, `<!-- /layout -->` |
+| page tree of laneway's servers | `<!-- tree: open=2, toggle -->` … `<!-- /tree -->` |
+
+And from `ToEditable`, naming what is in `Kept`:
+
+| Kept | Markdown |
+| --- | --- |
+| a block markdown can't hold | `<!-- keep:1 … -->` |
+| a block whose content can be edited | `<!-- block:1 … -->` … `<!-- /block -->` |
+| a table's shape and colours | `<!-- table:1 … -->` above it |
+| an inline node | `⟦1 @Name⟧` |
+
+`ToMarkdown` is for reading: it does not escape text that happens to look like
+markdown (`5 * 3 * 2`), which `ToEditable` does.
+
+## Browser
+
+Serve the files under one path:
+
+```go
+import "github.com/cornedor/adf/web"
+
+mux.Handle("/adf/", http.StripPrefix("/adf/", http.FileServerFS(web.FS)))
+```
+
+```html
+<link rel="stylesheet" href="/adf/css/theme.css">   <!-- only without a look of your own -->
+<link rel="stylesheet" href="/adf/css/editor.css">  <!-- only with the editor or viewer; before content.css -->
+<link rel="stylesheet" href="/adf/css/content.css">
+```
+
+```js
+import { render } from '/adf/js/md.js';
+el.append(render(markdown, { site: 'https://example.atlassian.net' })); // in an element with class md
+
+import { rte } from '/adf/js/rte.js';
+const editor = rte({ doc, upload, findPeople, onChange });
+el.append(editor.toolbar, editor.el);
+editor.getDoc(); // ADF
+
+const viewer = rte({ doc, readOnly: true, mediaSrc: id => '/media/' + id }); // the document, to read
+el.append(viewer.el);
+
+editor.destroy(); viewer.destroy(); // when they leave the page
+```
+
+The options are listed at the top of [md.js](web/js/md.js) and
+[rte.js](web/js/rte.js). `render` never parses its input as HTML.
+
+`ToMarkdown` writes an emoji as its shortcode, and `render` draws it once the
+page has handed over the table, built from Go's `emoji.Names` and `emoji.Glyph`:
+
+```js
+import { emojiTable } from '/adf/js/md.js';
+emojiTable({ rocket: '🚀' });
+```
+
+What only your page knows goes through `configure`, once, before the first
+render. Everything in it is optional:
+
+```js
+import { configure } from '/adf/js/host.js';
+
+configure({
+  T: (msg, ...args) => translate(msg, args),   // labels; the message is the English text
+  issueCard: key => fetchCard(key),            // {Summary, Status, Done, InProgress, Assignee, AvatarURL}
+  issueHref: key => '/issue/' + key,           // where onKey opens an issue
+  avatar: (name, url, size) => element,
+  highlight: (lang, code) => tokens(lang, code), // Promise of [[from, to, class], …]
+});
+```
+
+`theme.css` lists every CSS variable and shared class the other two sheets
+use, with defaults for light and dark. A page with its own look defines those
+itself and leaves the sheet out.
+
+## Example
+
+```sh
+go run ./example   # http://127.0.0.1:8090
+```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Third-party parts keep their own:
+
+- `emoji/table_gen.go`: from the Mattermost web client, Apache-2.0
+  ([licence](emoji/LICENSE)), who generate it from emoji-datasource (MIT)
+- `web/third_party/prosemirror`: ProseMirror and what it stands on, MIT
+- `web/js/icons.js`: Lucide, ISC ([licence](web/third_party/lucide/LICENSE))

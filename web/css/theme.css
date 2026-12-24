@@ -1,0 +1,49 @@
+/* Defaults for a page that has none of its own: the variables content.css and editor.css draw with,
+   and the shared classes (.ico .btn .input .pill .avatar .row .dim .mention-pop .mp) their markup uses.
+   A page with its own look defines these itself and leaves this sheet out. */
+:root {
+  color-scheme: light;
+  --bg: #fafafa; --bg-2: #ffffff; --bg-3: #f0f1f3; --bg-4: #e4e6ea;
+  --fg: #1c2024; --fg-2: #5b6470; --fg-3: #6f7886;
+  --border: #dde0e5; --accent: #5b8def; --accent-fg: #ffffff; --accent-bg: color-mix(in srgb, var(--accent) 14%, var(--bg-2));
+  --ok: #28804f; --warn: #a06c00; --err: #d6394a; --info: #3b82c4;
+  --cat-new: #7a8593; --cat-indeterminate: #3b82c4; --cat-done: #28804f;
+  --shadow: 0 8px 30px rgba(0,0,0,.14);
+  --radius: 6px; --pad: .714rem;
+  --font-ui: system-ui, sans-serif; --font-mono: ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #14161a; --bg-2: #1b1e23; --bg-3: #242830; --bg-4: #2e333c;
+    --fg: #e6e8eb; --fg-2: #a2aab5; --fg-3: #6f7886;
+    --border: #2c313a; --accent-bg: color-mix(in srgb, var(--accent) 20%, var(--bg-2));
+    --ok: #46c27f; --warn: #e0b33a; --err: #ef5a6b; --info: #62a4e6;
+    --cat-new: #8a93a0; --cat-indeterminate: #62a4e6; --cat-done: #46c27f;
+    --shadow: 0 8px 30px rgba(0,0,0,.5);
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+code, pre { font-family: var(--font-mono); }
+pre { background: var(--bg-3); padding: var(--pad); border-radius: var(--radius); }
+.dim { color: var(--fg-2); }
+.ico { width: 1em; height: 1em; flex: none; vertical-align: -.125em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn { font: inherit; color: var(--fg); background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--radius); padding: .286rem .714rem; cursor: pointer; display: inline-flex; align-items: center; gap: .429rem; }
+.btn:hover { background: var(--bg-4); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--fg-2); } .btn.ghost:hover { background: var(--bg-3); }
+.btn.sm { padding: 1px .5rem; font-size: .9em; }
+.input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: .357rem .571rem; width: 100%; }
+.input:focus { border-color: var(--accent); outline: none; }
+.row { display: flex; gap: var(--pad); align-items: center; } .row.end { justify-content: flex-end; margin-top: var(--pad); }
+.pill { display: inline-block; font-size: .786rem; font-weight: 600; padding: 0 .5rem; border-radius: 4px; line-height: 1.286rem; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap;
+  background: color-mix(in srgb, var(--pill, var(--cat-new)) 18%, transparent); color: var(--pill, var(--cat-new)); }
+.pill.cat-new { --pill: var(--cat-new); } .pill.cat-indeterminate { --pill: var(--cat-indeterminate); } .pill.cat-done { --pill: var(--cat-done); }
+.avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 600; overflow: hidden; flex: none; vertical-align: middle; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mention-pop { z-index: 98; min-width: 15.714rem; max-height: 17.143rem; overflow: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: .214rem; }
+.mp { display: flex; align-items: center; gap: .571rem; padding: .286rem .571rem; border-radius: var(--radius); cursor: pointer; } .mp.sel { background: var(--accent-bg); }
+.mp-g { font-size: 1.15em; width: 1.4em; text-align: center; }
+.mp b { font-family: var(--font-mono); font-weight: 600; }

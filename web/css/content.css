@@ -1,0 +1,59 @@
+/* Jira content as js/md.js draws it, and the parts of it js/rte.js shares. Colours, sizes and fonts
+   are the page's: theme.css lists the variables and classes it needs, with defaults. */
+.md { overflow-wrap: anywhere; line-height: 1.5; }
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p { margin: .5em 0; } .md .md-h { margin: 1em 0 .4em; } .md h3.md-h { font-size: 1.15em; } .md h4.md-h { font-size: 1.05em; } .md h5.md-h, .md h6.md-h { font-size: 1em; }
+.md ul, .md ol { margin: .4em 0; padding-left: 1.5em; } .md li > p { margin: 0; } .md li > * + * { margin-top: .2em; }
+.md ul.tasks { list-style: none; padding-left: .143rem; }
+.md li.task { display: flex; gap: .571rem; align-items: baseline; } .md li.task > input { margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; transform: translateY(2px); }
+.md li.task .task-body { flex: 1; min-width: 0; } .md li.task.done .task-body { color: var(--fg-3); text-decoration: line-through; }
+.md code { background: var(--bg-3); padding: 0 .286rem; border-radius: 3px; font-size: .9em; }
+.md pre { margin: .6em 0; max-height: 30rem; overflow: auto; } .md pre code { background: none; padding: 0; font-size: .88em; }
+.md blockquote { margin: .5em 0; padding: 0 0 0 .857rem; border-left: 3px solid var(--border); color: var(--fg-2); }
+.md hr { border: 0; border-top: 1px solid var(--border); margin: 1em 0; }
+.md-table { overflow-x: auto; margin: .6em 0; } .md table { border-collapse: collapse; font-size: .95em; }
+.md th, .md td { border: 1px solid var(--border); padding: .214rem .571rem; text-align: left; vertical-align: top; } .md th { background: var(--bg-3); }
+/* a coloured cell: Jira's colour on a light theme, a tint of it on a dark one */
+.md th.md-bg, .md td.md-bg { background: light-dark(var(--cell), color-mix(in srgb, var(--cell) 22%, var(--bg-2))); }
+/* Jira's text colours and highlights (md.js, the editor too): as they are on a light theme, toward the text colour on a dark one */
+.md-col { color: light-dark(var(--c), color-mix(in oklab, var(--c) 50%, var(--fg))); }
+.md-hi { background: light-dark(var(--c), color-mix(in srgb, var(--c) 30%, var(--bg-2))); border-radius: 2px; }
+/* Atlassian's numbered squares: data colours, as Jira draws them */
+.md-sq { display: inline-block; min-width: 1.35em; padding: 0 .2em; border-radius: 3px; text-align: center; font-weight: 700; font-size: .85em; line-height: 1.35; color: #fff; background: var(--sq, var(--fg-3)); vertical-align: .05em; }
+.md-sq.sq-blue { --sq: #1d7afc; } .md-sq.sq-green { --sq: #22a06b; } .md-sq.sq-orange { --sq: #e56910; } .md-sq.sq-purple { --sq: #8f7ee7; }
+.md-sq.sq-red { --sq: #e2483d; } .md-sq.sq-yellow { --sq: #cf9f02; } .md-sq.sq-teal { --sq: #1d9aaa; }
+.md img.md-img { max-width: 100%; max-height: 25.714rem; border-radius: var(--radius); cursor: zoom-in; display: block; margin: .4em auto; background: var(--bg-3); }
+.md img.md-img[style*="width"] { max-height: none; height: auto; } /* sized in Jira: as wide as it was made */
+.md img.md-img[data-layout="align-start"] { margin-left: 0; } .md img.md-img[data-layout="align-end"] { margin-right: 0; }
+.md img.md-img[data-layout="wrap-left"] { float: left; max-width: 60%; margin: .2em 1rem .4em 0; } .md img.md-img[data-layout="wrap-right"] { float: right; max-width: 60%; margin: .2em 0 .4em 1rem; }
+.md::after { content: ''; display: block; clear: both; }
+.mention { color: var(--accent); background: var(--accent-bg); border-radius: 3px; padding: 0 .214rem; }
+.md-date { background: var(--bg-3); border-radius: 3px; padding: 0 .357rem; font-size: .92em; }
+.md-status { font-size: .8em; font-weight: 600; padding: 0 .429rem; border-radius: 3px; background: var(--bg-3); color: var(--fg-2); --s: var(--fg-2); }
+.md-status.c-green { --s: var(--ok); } .md-status.c-red { --s: var(--err); } .md-status.c-yellow { --s: var(--warn); } .md-status.c-blue, .md-status.c-purple { --s: var(--info); }
+.md-status[class*="c-"] { color: var(--s); background: color-mix(in srgb, var(--s) 16%, transparent); }
+.md-panel { margin: .6em 0; padding: .429rem .857rem; border-radius: var(--radius); border-left: 3px solid var(--info); background: color-mix(in srgb, var(--info) 10%, transparent); }
+.md-panel.p-note { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.md-panel.p-success { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.md-panel.p-warning { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.md-panel.p-error { border-color: var(--err); background: color-mix(in srgb, var(--err) 10%, transparent); }
+.md-layout { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; margin: .5em 0; }
+.md-column { flex: 1 1 calc(var(--w, 50) * 1% - 1.5rem); min-width: min(15rem, 100%); }
+.md-column > :first-child { margin-top: 0; }
+.md-tree { margin: .5em 0; } .md-tree ul { list-style: none; margin: .143rem 0; padding-left: 1.286rem; } .md-tree > ul { padding-left: 0; }
+.md-tree li { position: relative; padding-left: 1.286rem; } .md-tree li > p { margin: .071rem 0; }
+.md-tree-tog { position: absolute; left: 0; top: .214rem; border: 0; background: none; color: var(--fg-2); cursor: pointer; padding: 0; display: inline-flex; transition: transform .12s; }
+.md-tree li.shut > .md-tree-tog { transform: rotate(-90deg); } .md-tree li.shut > ul { display: none; }
+.md-tree-bar { display: flex; align-items: center; gap: .429rem; margin-bottom: .429rem; } .md-tree-q { max-width: 16rem; }
+.md-expand { margin: .5em 0; border: 1px solid var(--border); border-radius: var(--radius); padding: .143rem .714rem; } .md-expand summary { cursor: pointer; font-weight: 600; }
+.md-decision { border-left: 3px solid var(--ok); padding: .143rem .714rem; margin: .3em 0; background: var(--bg-3); }
+a.issue-ref { font-family: var(--font-mono); font-size: .95em; }
+
+/* A link to an issue on this site (js/issuepill.js): [status] KEY summary (avatar) */
+a.issue-pill { display: inline-flex; align-items: center; gap: .357rem; max-width: 100%; vertical-align: bottom; padding: 0 .286rem; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--bg-2); color: var(--fg); line-height: 1.5; white-space: nowrap; }
+a.issue-pill:hover { text-decoration: none; border-color: var(--accent); }
+.issue-pill .pill { flex: none; font-size: .7em; line-height: 1.5; padding: 0 .357rem; }
+.issue-pill .ip-key { flex: none; font-family: var(--font-mono); font-size: .9em; color: var(--accent); }
+.issue-pill .ip-sum { min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }
+.issue-pill .ip-sum:empty { display: none; }
