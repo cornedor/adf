@@ -79,6 +79,24 @@
       r.files([new File(['a'], 'a.png', { type: 'image/png' })], 1); await wait(20);
       same([r.busy(), JSON.stringify(r.getDoc()).includes('pending')], [false, false], 'busy, left behind');
     },
+    async 'reading, what has no place in the schema is drawn from its parts'() {
+      const long = 'word '.repeat(40).trim(), li = (...c) => ({ type: 'listItem', content: c }), panel = (...c) => ({ type: 'panel', attrs: { panelType: 'x rte-pop' }, content: c });
+      const list = { type: 'bulletList', content: [li(p(text(long + ' first'))), li(panel(p(link('https://example.com/a')))), li({ type: 'blockquote', content: [p(text('quoted'))] })] };
+      show([list, { type: 'bodiedExtension', attrs: { extensionKey: 'excerpt' }, content: [p(text(long + ' body'))] },
+        { type: 'taskList', attrs: {}, content: [{ type: 'blockTaskItem', attrs: { state: 'DONE' }, content: [p(text('milk'))] }] },
+        { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 1e9 }, content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p(text('nested'))] }] }] }] }] }] }], { readOnly: true });
+      const seen = r.el.textContent;
+      for (const t of [long + ' first', 'quoted', 'excerpt', long + ' body', 'milk', 'nested']) same(seen.includes(t), true, t.slice(-12));
+      same([box.querySelectorAll('.rte-raw li').length, $('.rte-pop'), $('li.task input').checked], [4, null, true], 'items, class, checked');
+      press($('.rte-raw a')); same(opened, ['https://example.com/a'], 'opened');
+      show([list]); same([!!$('.rte-kept'), $('.rte-raw')], [true, null], 'editing, kept whole');
+    },
+    async 'reading, a code block can be copied'() {
+      const copied = [], code = { type: 'codeBlock', attrs: { language: 'go' }, content: [text('a := 1')] };
+      show([code], { readOnly: true, onCopy: t => copied.push(t) }); press($('.rte-code-copy button'));
+      same([copied, $('.rte-code-copy .dim').textContent], [['a := 1'], 'go'], 'copied, language');
+      show([code], { readOnly: true }); same($('.rte-code-copy'), null, 'no button without onCopy');
+    },
     async 'a viewer leaves nothing outside its element'() {
       if (r) r.destroy(); r = null; box.replaceChildren();
       const before = document.body.children.length;

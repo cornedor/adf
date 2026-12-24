@@ -218,14 +218,22 @@ func listOrder(n Node) int {
 func writeTaskList(b *strings.Builder, items []Node, indent string) {
 	for _, it := range items {
 		switch it.Type {
-		case "taskItem":
+		case "taskItem", "blockTaskItem": // the second holds blocks, here on one line
 			box := "[ ]"
 			if it.Attrs["state"] == "DONE" {
 				box = "[x]"
 			}
-			b.WriteString(indent + "- " + box + " " + inline(it.Content) + "\n")
+			text := inline(it.Content)
+			if it.Type == "blockTaskItem" {
+				text = flatText(it.Content)
+			}
+			b.WriteString(indent + "- " + box + " " + text + "\n")
 		case "taskList":
 			writeTaskList(b, it.Content, indent+"  ")
+		default:
+			if text := flatText([]Node{it}); text != "" {
+				b.WriteString(indent + "- " + text + "\n")
+			}
 		}
 	}
 }

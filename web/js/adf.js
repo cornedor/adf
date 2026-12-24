@@ -148,6 +148,10 @@ export function dateText(ts) {
   const d = new Date(+ts);
   return isNaN(d) ? String(ts || '') : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
+// fits: whether a document holds raw as it is, not kept whole.
+export const fits = raw => nodeIn(raw, false).every(n => n.type.name !== 'unknownBlock' && !!schema.nodes.doc.contentMatch.matchType(n.type));
+export const isInline = raw => !!raw && (raw.type === 'text' || !!(schema.nodes[raw.type] || {}).isInline);
+export const panelClass = type => 'md-panel p-' + (typeof type === 'string' && word(type) ? type : 'info');
 // A kept node's label: its kind, a macro's name, the text in it.
 export function keptLabel(raw) {
   if (!raw || typeof raw !== 'object') return '?';

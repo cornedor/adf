@@ -18,6 +18,7 @@ func TestToPlainMarkdown(t *testing.T) {
 		{"columns", `{"type":"layoutSection","content":[{"type":"layoutColumn","attrs":{"width":50},"content":[` + p(x) + `]}]}`, "x"},
 		{"decision", `{"type":"decisionList","content":[{"type":"decisionItem","content":[` + x + `]}]}`, "- x"},
 		{"tasks", `{"type":"taskList","content":[{"type":"taskItem","attrs":{"state":"DONE"},"content":[` + x + `]}]}`, "- [x] x"},
+		{"tasks of blocks", `{"type":"taskList","content":[{"type":"blockTaskItem","attrs":{"state":"TODO"},"content":[` + p(x) + `,` + p(x) + `]},` + p(x) + `]}`, "- [ ] x x\n- x"},
 		{"picture", `{"type":"mediaSingle","content":[{"type":"media","attrs":{"id":"1-2","alt":"a.png"}},{"type":"caption","content":[` + x + `]}]}`, "*[a.png]*\n\nx"},
 		{"table", `{"type":"table","content":[
 			{"type":"tableRow","content":[{"type":"tableHeader","content":[` + p(x) + `]},{"type":"tableHeader","content":[` + p(x) + `]}]},

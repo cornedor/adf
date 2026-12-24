@@ -11,7 +11,7 @@
 //
 //   const r = rte({doc, placeholder, rows, readOnly, site, onKey(key), onChange(),
 //                  isKey(s) → false for what only looks like an issue key (UTF-8); without it every such word is one,
-//                  mediaSrc(mediaId) → a picture's URL, fileHref(attrs) → where a file downloads (else mediaSrc's), mediaVideo(attrs) → a player element or null, onImage(src, alt) → a picture clicked (readOnly only),
+//                  mediaSrc(mediaId) → a picture's URL, fileHref(attrs) → where a file downloads (else mediaSrc's), mediaVideo(attrs) → a player element or null, onImage(src, alt) → a picture clicked, onCopy(text) → a code block's copy button (both readOnly only),
 //                  people() → Map(name → id), findPeople(q) → [{DisplayName, AccountID}], findEmoji(q) → [{Name, Glyph}], onEmoji(name) → one picked,
 //                  upload(files) → [{ID, Filename, MimeType, MediaID} | null], onFiles(files), convert(markdown) → ADF,
 //                  wiki → a Confluence page's document, keys → the page's shortcuts: scope(name) → {bind(spec, fn, label, opts), dispose()}})
@@ -28,7 +28,7 @@ import { gapCursor } from '../third_party/prosemirror/prosemirror-gapcursor.js';
 import { tableEditing, columnResizing, goToNextCell, addRowAfter, addRowBefore, addColumnAfter, addColumnBefore, deleteRow, deleteColumn, deleteTable,
   mergeCells, splitCell, toggleHeaderRow, toggleHeaderColumn, setCellAttr, isInTable, CellSelection } from '../third_party/prosemirror/prosemirror-tables.js';
 import { Fragment, Slice } from '../third_party/prosemirror/prosemirror-model.js';
-import { safeHref, schema, fromADF, toADF, isEmpty, localId, keptLabel } from './adf.js';
+import { safeHref, schema, fromADF, toADF, isEmpty, localId, keptLabel, fits, isInline, panelClass } from './adf.js';
 import { h, clear, debounce } from './dom.js';
 import { icon } from './icons.js';
 import { host, T } from './host.js';
@@ -617,14 +617,19 @@ function expandView(node, view, getPos) {
     update: n => { if (n.type !== node.type) return false; node = n; if (document.activeElement !== title) title.value = n.attrs.title || ''; return true; },
     stopEvent: e => e.target === title || chev.contains(e.target), ignoreMutation: m => !body.contains(m.target) };
 }
-function codeView(node, view, getPos) {
+const codeView = ctx => (node, view, getPos) => {
+  if (ctx.onCopy) {
+    const code = h('code'), head = h('div.rte-code-head.rte-code-copy', { contenteditable: 'false' }, h('span.dim', node.attrs.language || ''),
+      h('button.btn.ghost.sm', { type: 'button', title: T('Copy code'), 'aria-label': T('Copy code'), onclick: () => ctx.onCopy(code.textContent) }, icon('copy')));
+    return { dom: h('pre.rte-code', head, code), contentDOM: code, stopEvent: e => head.contains(e.target), ignoreMutation: m => !code.contains(m.target) };
+  }
   const lang = h('select.rte-lang', { tabindex: -1, title: T('Language'), onchange: () => { const pos = getPos(); if (pos != null) view.dispatch(view.state.tr.setNodeMarkup(pos, null, { ...node.attrs, language: lang.value || null })); view.focus(); } },
     ...[...new Set([...LANGS, node.attrs.language || ''])].map(l => h('option', { value: l }, l || T('Plain text'))));
   const code = h('code'), dom = h('pre.rte-code', h('div.rte-code-head', { contenteditable: 'false' }, lang), code);
   const paint = n => { node = n; if (![...lang.options].some(x => x.value === (n.attrs.language || ''))) lang.append(h('option', { value: n.attrs.language }, n.attrs.language)); lang.value = n.attrs.language || ''; };
   paint(node);
   return { dom, contentDOM: code, update: n => { if (n.type !== node.type) return false; paint(n); return true; }, stopEvent: e => lang.contains(e.target), ignoreMutation: m => !code.contains(m.target) };
-}
+};
 function statusView(ctx) {
   return (node, view, getPos) => {
     const dom = h('span.md-status', { title: view.editable ? T('Click to change') : null });
@@ -669,8 +674,50 @@ function cardView(ctx) {
     return { dom, ignoreMutation: () => true };
   };
 }
-const keptView = (ctx) => (node) => {
+// To read, a block the schema has no place for (a list whose item starts with a panel, a macro with text in it) is drawn
+// from its own parts: each part that fits in a viewer of its own, the rest as plain boxes around them.
+function rawView(raw, viewer) {
+  const kids = list => {
+    const out = [];
+    let run = [];
+    const flush = () => { if (run.length) out.push(viewer(run)); run = []; };
+    for (const k of list) {
+      if (!k || typeof k !== 'object') continue;
+      if (isInline(k)) { const last = run[run.length - 1]; if (last && last.loose) last.content.push(k); else run.push(Object.defineProperty({ type: 'paragraph', content: [k] }, 'loose', { value: true })); } else if (fits(k)) run.push(k);
+      else { flush(); out.push(draw(k)); }
+    }
+    flush();
+    return out;
+  };
+  const span = v => (Number.isInteger(v) && v > 1 && v <= 1000 ? v : null);
+  function draw(n) {
+    const a = n.attrs && typeof n.attrs === 'object' ? n.attrs : {}, content = Array.isArray(n.content) ? n.content : [];
+    if (!content.length) return h('div.rte-kept', icon('lock'), ' ', keptLabel(n));
+    switch (n.type) {
+      case 'bulletList': return h('ul', kids(content));
+      case 'orderedList': return h('ol', { start: Number.isInteger(a.order) ? a.order : null }, kids(content));
+      case 'listItem': return h('li', kids(content));
+      case 'taskList': return h('ul.tasks', kids(content));
+      case 'taskItem': case 'blockTaskItem': return h('li.task' + (a.state === 'DONE' ? '.done' : ''), h('input', { type: 'checkbox', checked: a.state === 'DONE', disabled: true }), h('div.task-body', kids(content)));
+      case 'table': return h('div.md-table', h('table', h('tbody', kids(content))));
+      case 'tableRow': return h('tr', kids(content));
+      case 'tableHeader': case 'tableCell': return h(n.type === 'tableCell' ? 'td' : 'th', { colspan: span(a.colspan), rowspan: span(a.rowspan) }, kids(content));
+      case 'blockquote': return h('blockquote', kids(content));
+      case 'panel': return h('div', { class: panelClass(a.panelType) }, kids(content));
+      case 'expand': case 'nestedExpand': return h('details.md-expand', { open: true }, h('summary', String(a.title || '')), kids(content));
+      default: return h('div', a.extensionKey ? h('div.rte-kept', icon('lock'), ' ', String(a.extensionTitle || a.extensionKey)) : null, kids(content));
+    }
+  }
+  return draw(raw);
+}
+const keptView = (ctx) => (node, view) => {
   const inline = node.type === N.unknownInline;
+  if (!inline && !view.editable && ctx.viewer) {
+    const inner = [], dom = h('div.rte-raw');
+    const viewer = content => { const r = ctx.viewer(content); inner.push(r); return r.el; };
+    dom.append(rawView(node.attrs.raw || {}, viewer));
+    return { dom, ignoreMutation: () => true, stopEvent: () => true, destroy: () => inner.forEach(r => r.destroy()) };
+  }
   const dom = h((inline ? 'span' : 'div') + '.rte-kept', { title: ctx.wiki ? T('Kept as it is: edit it in Confluence') : T('Kept as it is: edit it in Jira') }, icon('lock'), ' ', keptLabel(node.attrs.raw));
   return { dom, ignoreMutation: () => true };
 };
@@ -681,6 +728,7 @@ export function rte(o) {
   const uploaded = new Set(); // media ids uploaded here: their pictures' sizes are written in
   let seq = 0;
   const ctx = {
+    viewer: o.readOnly ? content => rte({ ...o, doc: { type: 'doc', version: 1, content } }) : null, onCopy: o.readOnly ? o.onCopy : null,
     site: o.site, onKey: o.onKey, wiki: o.wiki, video: o.mediaVideo, onImage: o.readOnly ? o.onImage : null,
     src: a => {
       if (!a) return '';
@@ -1110,6 +1158,7 @@ export function rte(o) {
   // openLink opens the link or issue key pressed. An issue pill without onKey, or readOnly, opens itself.
   function openLink(e) {
     const a = e.target.closest && e.target.closest('a[href], .rte-key');
+    if (a && a.closest('.rte-pm') !== view.dom) return false; // in a viewer inside this one (rawView), which opens it
     if (!a || a.matches('.issue-pill') && (o.readOnly || !o.onKey)) return false;
     e.preventDefault();
     const href = a.getAttribute('href'), k = a.dataset.key || (href && o.site && jiraKey(href, o.site));
@@ -1129,7 +1178,7 @@ export function rte(o) {
     state: mk(o.doc),
     editable: () => !o.readOnly,
     nodeViews: { mediaSingle: mediaSingleView(ctx), media: mediaView(ctx), taskItem: taskView, decisionItem: decisionView, panel: panelView(ctx), expand: expandView, nestedExpand: expandView,
-      codeBlock: codeView, status: statusView(ctx), date: dateView(ctx), inlineCard: cardView(ctx), unknownBlock: keptView(ctx), unknownInline: keptView(ctx),
+      codeBlock: codeView(ctx), status: statusView(ctx), date: dateView(ctx), inlineCard: cardView(ctx), unknownBlock: keptView(ctx), unknownInline: keptView(ctx),
       ...(o.readOnly ? { blockCard: cardView(ctx), embedCard: cardView(ctx) } : {}) },
     attributes: o.readOnly ? { class: 'rte-pm' } : { class: 'rte-pm', spellcheck: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': o.placeholder || T('Text') },
     handlePaste,

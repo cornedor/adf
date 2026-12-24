@@ -91,7 +91,7 @@ func ToggleTask(raw json.RawMessage, n, total int, done bool) (any, error) {
 		if !ok || node["type"] == "table" {
 			return
 		}
-		if node["type"] == "taskItem" {
+		if node["type"] == "taskItem" || node["type"] == "blockTaskItem" {
 			items = append(items, node)
 		}
 		content, _ := node["content"].([]any)
